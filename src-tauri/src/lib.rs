@@ -5,7 +5,7 @@ use std::path::Path;
 #[tauri::command]
 fn check_startup_file() -> Option<String> {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    let supported = ["pdf", "docx", "doc", "xlsx", "xls", "csv", "pptx", "ppt"];
+    let supported = ["pdf", "docx", "doc", "xlsx", "xls", "csv", "pptx", "ppt", "epub"];
     for arg in args {
         if arg.starts_with("--") {
             continue;

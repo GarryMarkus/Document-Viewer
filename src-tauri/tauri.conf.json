@@ -32,7 +32,7 @@
     "publisher": "GarryMarkus",
     "copyright": "Copyright © 2026 GarryMarkus. All rights reserved.",
     "shortDescription": "Fast, Offline Multi-Format Document Reader for Windows",
-    "longDescription": "Docs Reader is a fast, offline document reader for Windows supporting PDF, DOCX, XLSX, and PPTX with smooth 60-120 fps scrolling.",
+    "longDescription": "Docs Reader is a fast, offline document reader for Windows supporting PDF, DOCX, XLSX, PPTX, and EPUB with smooth 60-120 fps scrolling.",
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",
@@ -63,6 +63,12 @@
         "ext": ["pptx", "ppt"],
         "name": "PowerPoint Presentation",
         "description": "Microsoft PowerPoint Presentation",
+        "role": "Viewer"
+      },
+      {
+        "ext": ["epub"],
+        "name": "EPUB eBook",
+        "description": "Electronic Publication eBook",
         "role": "Viewer"
       }
     ]
