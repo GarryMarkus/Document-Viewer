@@ -47,7 +47,7 @@ export default function StatusFooter({
           <>
             <span className="text-outline/40">|</span>
             <span>
-              {format === 'pptx' ? `Slide ${currentPage} of ${numPages}` : `Page ${currentPage} of ${numPages}`}
+              {format === 'pptx' ? `Slide ${currentPage} of ${numPages}` : format === 'epub' ? `Chapter ${currentPage} of ${numPages}` : `Page ${currentPage} of ${numPages}`}
             </span>
           </>
         )}

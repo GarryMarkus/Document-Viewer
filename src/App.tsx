@@ -27,6 +27,7 @@ import { PDFRenderer } from './engine/renderers/PDFRenderer';
 import { DOCXRenderer } from './engine/renderers/DOCXRenderer';
 import { XLSXRenderer } from './engine/renderers/XLSXRenderer';
 import { PPTXRenderer } from './engine/renderers/PPTXRenderer';
+import { EPUBRenderer } from './engine/renderers/EPUBRenderer';
 import { useTabStore, TabState } from './store/tabStore';
 
 const appWindow = getCurrentWindow();
@@ -152,7 +153,7 @@ function App() {
         status: 'error',
         error: {
           type: 'unsupported',
-          message: 'The file format could not be identified or is unsupported. Supported formats: PDF, DOCX, XLSX, and PPTX.',
+          message: 'The file format could not be identified or is unsupported. Supported formats: PDF, DOCX, XLSX, PPTX, and EPUB.',
         },
       });
       loadingTabsRef.current.delete(tab.id);
@@ -250,6 +251,8 @@ function App() {
       r = new XLSXRenderer();
     } else if (renderFormat === 'pptx') {
       r = new PPTXRenderer();
+    } else if (renderFormat === 'epub') {
+      r = new EPUBRenderer();
     }
 
     if (r) {
@@ -327,7 +330,7 @@ function App() {
     const format = detectFormat(name);
     const id = filePath || `${name}-${Date.now()}`;
     const blob = new Blob([bytes as any], {
-      type: format === 'pdf' ? 'application/pdf' : 'application/octet-stream',
+      type: format === 'pdf' ? 'application/pdf' : format === 'epub' ? 'application/epub+zip' : 'application/octet-stream',
     });
     const url = URL.createObjectURL(blob);
 
@@ -1240,7 +1243,7 @@ function App() {
       {/* Hidden File Input */}
       <input
         type="file"
-        accept=".pdf,.docx,.doc,.xlsx,.xls,.csv,.pptx,.ppt,application/pdf"
+        accept=".pdf,.docx,.doc,.xlsx,.xls,.csv,.pptx,.ppt,.epub,application/pdf,application/epub+zip"
         ref={fileInputRef}
         onChange={(e) => {
           const file = e.target.files?.[0];

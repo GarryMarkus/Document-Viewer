@@ -96,31 +96,41 @@ export default function NavigationDrawer({
     if (!items || items.length === 0) return [];
     return items
       .filter(item => !outlineFilter || item.title.toLowerCase().includes(outlineFilter.toLowerCase()))
-      .map((item, idx) => (
-        <div key={`${depth}-${idx}`} className="select-none">
-          <button
-            onClick={() => item.pageNum && onPageSelect(item.pageNum)}
-            className="w-full text-left py-1.5 px-2.5 rounded text-xs text-on-surface-variant hover:text-on-surface hover:bg-surface-container transition-colors flex items-center justify-between group"
-            style={{ paddingLeft: `${8 + depth * 12}px` }}
-          >
-            <span className="truncate mr-2 font-medium">{item.title}</span>
-            {item.pageNum && (
-              <span className="text-[10px] text-on-surface-variant shrink-0 font-mono">
-                {item.pageNum}
-              </span>
-            )}
-          </button>
-          {item.items && item.items.length > 0 && renderOutlineItems(item.items, depth + 1)}
-        </div>
-      ));
+      .map((item, idx) => {
+        const isCurrentPage = item.pageNum === currentPage;
+        return (
+          <div key={`${depth}-${idx}`} className="select-none">
+            <button
+              onClick={() => item.pageNum && onPageSelect(item.pageNum)}
+              className={`w-full text-left py-1.5 px-2.5 rounded text-xs transition-colors flex items-center justify-between group ${
+                isCurrentPage
+                  ? 'bg-primary/10 text-primary font-semibold'
+                  : 'text-on-surface-variant hover:text-on-surface hover:bg-surface-container'
+              }`}
+              style={{ paddingLeft: `${8 + depth * 12}px` }}
+            >
+              <span className="truncate mr-2 font-medium">{item.title}</span>
+              {item.pageNum && (
+                <span className={`text-[10px] shrink-0 font-mono ${isCurrentPage ? 'text-primary' : 'text-on-surface-variant'}`}>
+                  {item.pageNum}
+                </span>
+              )}
+            </button>
+            {item.items && item.items.length > 0 && renderOutlineItems(item.items, depth + 1)}
+          </div>
+        );
+      });
   };
+
+  const pagesLabel = format === 'pptx' ? 'Slide Deck' : format === 'epub' ? 'Chapters' : 'Pages';
+  const itemUnit = format === 'pptx' ? 'slides' : format === 'epub' ? 'chapters' : 'pages';
 
   return (
     <aside className="w-60 bg-surface-container-low border-r border-outline-variant flex flex-col shrink-0 select-none h-full z-20 transition-all duration-200">
       {/* Header */}
       <div className="p-2.5 bg-surface-container/60 border-b border-outline-variant/60 flex items-center justify-between">
         <span className="font-semibold text-xs text-on-surface uppercase tracking-wider pl-1">
-          {activeTab === 'pages' ? (format === 'pptx' ? 'Slide Deck' : 'Pages') :
+          {activeTab === 'pages' ? pagesLabel :
            activeTab === 'outline' ? (format === 'docx' ? 'Headings Map' : 'Outline') :
            activeTab === 'bookmarks' ? 'Bookmarks' : 'Properties'}
         </span>
@@ -137,11 +147,11 @@ export default function NavigationDrawer({
 
       {/* Main Drawer Body */}
       <div className="flex-1 overflow-y-auto p-2">
-        {/* --- Pages / Thumbnails Tab --- */}
+        {/* --- Pages / Thumbnails / Chapters Tab --- */}
         {activeTab === 'pages' && (
           <div className="space-y-3">
             <div className="flex items-center justify-between px-1 text-[11px] text-on-surface-variant">
-              <span>{numPages} {format === 'pptx' ? 'slides' : 'pages'} total</span>
+              <span>{numPages} {itemUnit} total</span>
               {bookmarks.length > 0 && (
                 <span className="text-secondary cursor-pointer">
                   {bookmarks.length} marked
@@ -173,7 +183,9 @@ export default function NavigationDrawer({
                       <img src={thumbnails.get(pageNum)} alt={`Page ${pageNum}`} className="w-full h-full object-contain" />
                     ) : (
                       <div className="w-full h-full flex flex-col items-center justify-center bg-surface-container text-[10px] text-on-surface-variant">
-                        <span className="font-mono">{format === 'pptx' ? `Slide ${pageNum}` : pageNum}</span>
+                        <span className="font-mono">
+                          {format === 'pptx' ? `Slide ${pageNum}` : format === 'epub' ? `Ch ${pageNum}` : pageNum}
+                        </span>
                       </div>
                     )}
 
@@ -196,7 +208,7 @@ export default function NavigationDrawer({
                     </button>
                   </div>
                   <span className={`text-[11px] mt-1 transition-colors ${isCurrent ? 'font-semibold text-primary' : 'text-on-surface-variant group-hover:text-on-surface'}`}>
-                    {format === 'pptx' ? `Slide ${pageNum}` : `Page ${pageNum}`}
+                    {format === 'pptx' ? `Slide ${pageNum}` : format === 'epub' ? `Chapter ${pageNum}` : `Page ${pageNum}`}
                   </span>
                 </div>
               );
@@ -272,6 +284,16 @@ export default function NavigationDrawer({
         {/* --- Properties Tab --- */}
         {activeTab === 'properties' && (
           <div className="space-y-3 p-1">
+            {metadata?.coverUrl && (
+              <div className="flex justify-center mb-2">
+                <img
+                  src={metadata.coverUrl}
+                  alt="Cover"
+                  className="w-24 h-36 object-cover rounded shadow-md border border-outline-variant"
+                />
+              </div>
+            )}
+
             <div className="space-y-2 text-xs">
               <div className="flex flex-col">
                 <span className="text-on-surface-variant text-[10px] uppercase font-semibold">Title</span>
@@ -286,13 +308,39 @@ export default function NavigationDrawer({
                 <span className="text-on-surface uppercase font-mono">{format}</span>
               </div>
               <div className="flex flex-col">
-                <span className="text-on-surface-variant text-[10px] uppercase font-semibold">Pages / Slides</span>
+                <span className="text-on-surface-variant text-[10px] uppercase font-semibold">
+                  {format === 'pptx' ? 'Slides' : format === 'epub' ? 'Chapters' : 'Pages'}
+                </span>
                 <span className="text-on-surface">{numPages}</span>
               </div>
               {metadata?.fileSize && (
                 <div className="flex flex-col">
                   <span className="text-on-surface-variant text-[10px] uppercase font-semibold">File Size</span>
                   <span className="text-on-surface">{metadata.fileSize}</span>
+                </div>
+              )}
+              {metadata?.publisher && (
+                <div className="flex flex-col">
+                  <span className="text-on-surface-variant text-[10px] uppercase font-semibold">Publisher</span>
+                  <span className="text-on-surface truncate">{metadata.publisher}</span>
+                </div>
+              )}
+              {metadata?.language && (
+                <div className="flex flex-col">
+                  <span className="text-on-surface-variant text-[10px] uppercase font-semibold">Language</span>
+                  <span className="text-on-surface uppercase">{metadata.language}</span>
+                </div>
+              )}
+              {metadata?.publicationDate && (
+                <div className="flex flex-col">
+                  <span className="text-on-surface-variant text-[10px] uppercase font-semibold">Publication Date</span>
+                  <span className="text-on-surface">{metadata.publicationDate}</span>
+                </div>
+              )}
+              {metadata?.rights && (
+                <div className="flex flex-col">
+                  <span className="text-on-surface-variant text-[10px] uppercase font-semibold">Rights</span>
+                  <span className="text-on-surface truncate">{metadata.rights}</span>
                 </div>
               )}
               {metadata?.creator && (

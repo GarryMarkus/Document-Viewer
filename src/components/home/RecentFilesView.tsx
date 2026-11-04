@@ -47,7 +47,7 @@ export default function RecentFilesView({
             Document Viewer
           </h1>
           <p className="text-xs text-on-surface-variant max-w-md mx-auto">
-            Fast, high-fidelity reader for PDF, Word documents, Excel spreadsheets, and PowerPoint presentations.
+            Fast, high-fidelity reader for PDF, Word documents, Excel spreadsheets, PowerPoint presentations, and EPUB eBooks.
           </p>
         </div>
 
@@ -61,6 +61,7 @@ export default function RecentFilesView({
             <span className="px-2.5 py-1 rounded-md bg-format-docx-bg text-format-docx text-xs font-semibold">DOCX</span>
             <span className="px-2.5 py-1 rounded-md bg-format-xlsx-bg text-format-xlsx text-xs font-semibold">XLSX</span>
             <span className="px-2.5 py-1 rounded-md bg-format-pptx-bg text-format-pptx text-xs font-semibold">PPTX</span>
+            <span className="px-2.5 py-1 rounded-md bg-format-epub-bg text-format-epub text-xs font-semibold">EPUB</span>
           </div>
 
           <div className="space-y-1">
