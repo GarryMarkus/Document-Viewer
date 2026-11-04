@@ -1,6 +1,6 @@
 # Docs Reader
 
-A high-performance, offline desktop document reader for Windows created by **GarryMarkus**, built with **Tauri v2**, **React 19**, and **TypeScript**. Features a modern WinUI 3 Fluent design inspired by Stitch design specifications, supporting **PDF, DOCX, XLSX, and PPTX** documents with buttery smooth 60–120 fps continuous scrolling, a high-contrast Zed "One Dark" theme, multi-tab browsing, and zero telemetry.
+A high-performance, offline desktop document reader for Windows created by **GarryMarkus**, built with **Tauri v2**, **React 19**, and **TypeScript**. Features a modern WinUI 3 Fluent design inspired by Stitch design specifications, supporting **PDF, DOCX, XLSX, PPTX, and EPUB** documents with buttery smooth 60–120 fps continuous scrolling, a high-contrast Zed "One Dark" theme, multi-tab browsing, and zero telemetry.
 
 ![Version](https://img.shields.io/badge/version-4.0.0-blue)
 ![Platform](https://img.shields.io/badge/platform-Windows%20x64-lightgrey)
@@ -17,9 +17,10 @@ Completely self-contained with zero dependencies on Microsoft Office or LibreOff
 - **DOCX (`.docx`, `.doc`)**: Faithful typography, headings outline, word count metrics, and pagination rendered via `docx-preview`.
 - **XLSX (`.xlsx`, `.xls`, `.csv`)**: High-performance HTML5 Canvas virtual grid engine supporting 100k+ rows with frozen column headers (`A..Z`), frozen row headers (`1..N`), formula bar (`fx`), active cell inspector, and multi-sheet tab switcher.
 - **PPTX (`.pptx`, `.ppt`)**: Fast OpenXML zip parser rendering 16:9 responsive slide canvases into the virtual scroll frame and dedicated full-screen Presentation Mode (`F5`) with speaker notes popover.
+- **EPUB (`.epub`)**: Self-contained offline electronic publication reader supporting EPUB 2/3 OCF archives, embedded image/stylesheet/font object URL remapping, hierarchical table of contents (`toc.ncx` & `nav.xhtml`), full-text search, and pre-calculated layout with 0 CLS virtual scrolling.
 
 ### 2. Multi-Tab Document Workspace
-- **Concurrent Tabs**: Open multiple PDF, DOCX, XLSX, and PPTX documents side by side in the title bar tab strip.
+- **Concurrent Tabs**: Open multiple PDF, DOCX, XLSX, PPTX, and EPUB documents side by side in the title bar tab strip.
 - **Instantaneous Tab Switching**: Independent scroll offsets, zoom levels, rotation, and navigation state are preserved per tab without reloading or re-rendering.
 - **Background Conversion Queue**: Heavy Office conversions execute on background Rust worker threads with deterministic content caching and in-flight deduplication.
 - **Per-Tab Progress & Cancellation**: Real-time percentage progress indicators on tabs during conversion; closing a tab immediately cancels in-flight jobs.
@@ -49,7 +50,7 @@ Completely self-contained with zero dependencies on Microsoft Office or LibreOff
 ### 7. Desktop Polish & Windows Integration
 - **Zero Console Flash**: All helper utilities spawn with `CREATE_NO_WINDOW` and clean job-object cleanup on app exit.
 - **Drag-and-Drop**: Drop single or multiple files directly onto the window or tab bar to open them.
-- **File Associations**: Native Windows shell integration for `.pdf`, `.docx`, `.xlsx`, and `.pptx`.
+- **File Associations**: Native Windows shell integration for `.pdf`, `.docx`, `.xlsx`, `.pptx`, and `.epub`.
 - **Clean Print Styling (`Ctrl+P`)**: Dedicated print stylesheet stripping window chrome and formatting clean document pages.
 
 ---
