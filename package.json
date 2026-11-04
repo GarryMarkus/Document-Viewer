@@ -17,7 +17,9 @@
     "tauri": "tauri",
     "build:portable": "tauri build && node scripts/rename-portable.js",
     "postinstall": "node scripts/copy-assets.js",
-    "benchmark:sample": "node scripts/create-sample-pdf.js"
+    "benchmark:sample": "node scripts/create-sample-pdf.js",
+    "epub:sample": "node scripts/create-sample-epub.js",
+    "verify:epub": "node scripts/verify-epub.js"
   },
   "dependencies": {
     "@tauri-apps/api": "^2",
