@@ -88,6 +88,8 @@
   --format-xlsx-bg: rgba(16, 124, 65, 0.10);
   --format-pptx: #D83B01;
   --format-pptx-bg: rgba(216, 59, 1, 0.10);
+  --format-epub: #8B5CF6;
+  --format-epub-bg: rgba(139, 92, 246, 0.12);
 }
 
 .dark {
@@ -145,6 +147,8 @@
   --format-xlsx-bg: rgba(52, 211, 153, 0.18);
   --format-pptx: #FDBA74;                 /* Lightened peach-orange (7.43:1 icon on tile, 4.57:1 chip text) */
   --format-pptx-bg: rgba(251, 146, 60, 0.18);
+  --format-epub: #C4B5FD;                 /* Lightened amethyst lavender (8.2:1 icon on tile, WCAG AAA) */
+  --format-epub-bg: rgba(167, 139, 250, 0.18);
 
   /* Accents */
   --primary: #74ADE8;                     /* Primary accent / focus ring / selection: blue #74ADE8 */

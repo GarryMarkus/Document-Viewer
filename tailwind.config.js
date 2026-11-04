@@ -57,6 +57,8 @@ export default {
         'format-xlsx-bg': 'var(--format-xlsx-bg)',
         'format-pptx': 'var(--format-pptx)',
         'format-pptx-bg': 'var(--format-pptx-bg)',
+        'format-epub': 'var(--format-epub)',
+        'format-epub-bg': 'var(--format-epub-bg)',
 
         // Adwaita legacy fallback
         adwaita: {

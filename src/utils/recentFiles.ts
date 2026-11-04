@@ -17,6 +17,8 @@ export function detectFormat(fileName: string): DocumentFormat {
     case 'pptx':
     case 'ppt':
       return 'pptx';
+    case 'epub':
+      return 'epub';
     default:
       return 'unknown';
   }
