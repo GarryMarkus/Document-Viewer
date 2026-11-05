@@ -148,7 +148,7 @@ export const tabStore = {
       scrollLeft: 0,
       isContinuous: true,
       isDual: false,
-      drawerTab: 'pages',
+      drawerTab: init.format === 'epub' ? 'outline' : 'pages',
       isApproximatePreview: false,
       lastActiveTime: Date.now(),
     };
