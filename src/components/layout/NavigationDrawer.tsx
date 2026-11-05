@@ -162,6 +162,8 @@ export default function NavigationDrawer({
             {Array.from({ length: numPages }, (_, i) => i + 1).map((pageNum) => {
               const isCurrent = pageNum === currentPage;
               const isMarked = bookmarks.includes(pageNum);
+              const matchingOutline = outline.find(o => o.pageNum === pageNum);
+              const chapterLabel = matchingOutline?.title || (format === 'pptx' ? `Slide ${pageNum}` : format === 'epub' ? `Chapter ${pageNum}` : `Page ${pageNum}`);
 
               return (
                 <div
@@ -173,7 +175,7 @@ export default function NavigationDrawer({
                     ref={(el) => observeThumbnail(el, pageNum)}
                     className={`${
                       format === 'pptx' ? 'w-48 h-28' : 'w-36 h-48'
-                    } bg-white rounded shadow-xs group-hover:shadow-md transition-all p-1 flex flex-col justify-between overflow-hidden relative border ${
+                    } bg-white dark:bg-surface-container rounded shadow-xs group-hover:shadow-md transition-all p-1 flex flex-col justify-between overflow-hidden relative border ${
                       isCurrent
                         ? 'ring-2 ring-primary border-primary shadow-sm'
                         : 'border-outline-variant'
@@ -181,10 +183,34 @@ export default function NavigationDrawer({
                   >
                     {thumbnails.has(pageNum) ? (
                       <img src={thumbnails.get(pageNum)} alt={`Page ${pageNum}`} className="w-full h-full object-contain" />
+                    ) : format === 'epub' && pageNum === 1 && metadata?.coverUrl ? (
+                      <img src={metadata.coverUrl} alt={metadata?.title || 'Cover'} className="w-full h-full object-cover rounded-xs" />
+                    ) : format === 'epub' ? (
+                      <div className="w-full h-full flex flex-col justify-between p-2.5 bg-surface-container/50 dark:bg-[#282C33] rounded-xs select-none">
+                        <div className="flex items-center justify-between">
+                          <span className="text-[9px] font-mono px-1.5 py-0.5 rounded bg-surface-container-highest/80 text-on-surface-variant font-medium">
+                            Ch {pageNum}
+                          </span>
+                          <svg className="w-3 h-3 text-on-surface-variant/70" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                            <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20" />
+                            <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z" />
+                          </svg>
+                        </div>
+                        <div className="my-auto px-1 text-center">
+                          <p className="text-[10px] font-medium text-on-surface line-clamp-3 leading-snug">
+                            {matchingOutline?.title || `Chapter ${pageNum}`}
+                          </p>
+                        </div>
+                        <div className="w-full flex flex-col gap-1 opacity-20">
+                          <div className="h-1 bg-current rounded-full w-full"></div>
+                          <div className="h-1 bg-current rounded-full w-4/5"></div>
+                          <div className="h-1 bg-current rounded-full w-3/5"></div>
+                        </div>
+                      </div>
                     ) : (
                       <div className="w-full h-full flex flex-col items-center justify-center bg-surface-container text-[10px] text-on-surface-variant">
                         <span className="font-mono">
-                          {format === 'pptx' ? `Slide ${pageNum}` : format === 'epub' ? `Ch ${pageNum}` : pageNum}
+                          {format === 'pptx' ? `Slide ${pageNum}` : pageNum}
                         </span>
                       </div>
                     )}
@@ -207,8 +233,13 @@ export default function NavigationDrawer({
                       </svg>
                     </button>
                   </div>
-                  <span className={`text-[11px] mt-1 transition-colors ${isCurrent ? 'font-semibold text-primary' : 'text-on-surface-variant group-hover:text-on-surface'}`}>
-                    {format === 'pptx' ? `Slide ${pageNum}` : format === 'epub' ? `Chapter ${pageNum}` : `Page ${pageNum}`}
+                  <span
+                    className={`text-[11px] mt-1 px-1 text-center truncate max-w-[140px] transition-colors ${
+                      isCurrent ? 'font-semibold text-primary' : 'text-on-surface-variant group-hover:text-on-surface'
+                    }`}
+                    title={chapterLabel}
+                  >
+                    {chapterLabel}
                   </span>
                 </div>
               );
