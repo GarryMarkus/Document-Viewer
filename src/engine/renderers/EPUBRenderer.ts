@@ -127,7 +127,11 @@ export class EPUBRenderer implements DocumentRenderer {
     }
     if (!coverUrl) {
       for (const [, item] of manifestItems) {
-        if (item.properties?.includes('cover-image') || item.id.toLowerCase().includes('cover')) {
+        if (
+          item.properties?.includes('cover-image') ||
+          item.id.toLowerCase().includes('cover') ||
+          (item.href.toLowerCase().includes('cover') && item.mediaType.startsWith('image/'))
+        ) {
           coverUrl = assetUrlMap.get(item.href);
           if (coverUrl) break;
         }
@@ -179,15 +183,15 @@ export class EPUBRenderer implements DocumentRenderer {
       const words = plainText.trim().split(/\s+/).filter(Boolean);
       totalWordCount += words.length;
 
-      // Extract chapter title from heading or outline
+      // Extract chapter title from outline first, then headings
       let chapterTitle = `Chapter ${i + 1}`;
-      const firstHeading = doc.querySelector('h1, h2, h3, title');
-      if (firstHeading?.textContent?.trim()) {
-        chapterTitle = firstHeading.textContent.trim();
+      const matchingOutline = this.outlineItems.find(o => o.pageNum === i + 1);
+      if (matchingOutline?.title) {
+        chapterTitle = matchingOutline.title;
       } else {
-        const matchingOutline = this.outlineItems.find(o => o.pageNum === i + 1);
-        if (matchingOutline) {
-          chapterTitle = matchingOutline.title;
+        const firstHeading = doc.querySelector('h1, h2, h3');
+        if (firstHeading?.textContent?.trim()) {
+          chapterTitle = firstHeading.textContent.trim();
         }
       }
 
@@ -199,6 +203,15 @@ export class EPUBRenderer implements DocumentRenderer {
         htmlContent: processedHtml,
         plainText,
       });
+    }
+
+    // Fallback: check first chapter for cover image if not yet identified
+    if (!coverUrl && this.chapters.length > 0) {
+      const firstHtml = this.chapters[0].htmlContent;
+      const match = firstHtml.match(/(?:src|xlink:href|href)=["'](blob:[^"']+)["']/i);
+      if (match) {
+        coverUrl = match[1];
+      }
     }
 
     // 8. Measure chapter dimensions for zero Cumulative Layout Shift (CLS)
@@ -266,30 +279,94 @@ export class EPUBRenderer implements DocumentRenderer {
     chapterDir: string,
     assetUrlMap: Map<string, string>
   ): string {
-    const parser = new DOMParser();
-    const doc = parser.parseFromString(rawHtml, 'text/html');
+    let rewritten = rawHtml;
 
-    // 1. Rewrite <img src="...">
-    const images = Array.from(doc.querySelectorAll('img[src], image[*|href]'));
-    for (const img of images) {
-      const srcAttr = img.hasAttribute('src') ? 'src' : 'href';
-      const rawSrc = img.getAttribute(srcAttr) || '';
-      if (rawSrc && !rawSrc.startsWith('data:') && !rawSrc.startsWith('blob:') && !rawSrc.startsWith('http')) {
-        const resolvedPath = this.normalizeZipPath(chapterDir + rawSrc);
-        const blobUrl = assetUrlMap.get(resolvedPath);
-        if (blobUrl) {
-          img.setAttribute(srcAttr, blobUrl);
+    // 1. Regex pass for SVG xlink:href attributes (e.g. cover images)
+    rewritten = rewritten.replace(/(xlink:href\s*=\s*["'])([^"']+)(["'])/gi, (match, prefix, url, suffix) => {
+      if (url.startsWith('data:') || url.startsWith('blob:') || url.startsWith('http')) return match;
+      const cleanUrl = url.split('#')[0];
+      const resolved = this.normalizeZipPath(chapterDir + cleanUrl);
+      const blob = assetUrlMap.get(resolved);
+      if (blob) {
+        return `${prefix}${blob}${suffix} href="${blob}"`;
+      }
+      return match;
+    });
+
+    // 2. Regex pass for standard src="..." attributes
+    rewritten = rewritten.replace(/(src\s*=\s*["'])([^"']+)(["'])/gi, (match, prefix, url, suffix) => {
+      if (url.startsWith('data:') || url.startsWith('blob:') || url.startsWith('http')) return match;
+      const cleanUrl = url.split('#')[0];
+      const resolved = this.normalizeZipPath(chapterDir + cleanUrl);
+      const blob = assetUrlMap.get(resolved);
+      if (blob) {
+        return `${prefix}${blob}${suffix}`;
+      }
+      return match;
+    });
+
+    // 3. Regex pass for stylesheet href="..." attributes
+    rewritten = rewritten.replace(/(href\s*=\s*["'])([^"']+\.css(?:[?#][^"']*)?)(["'])/gi, (match, prefix, url, suffix) => {
+      if (url.startsWith('data:') || url.startsWith('blob:') || url.startsWith('http')) return match;
+      const cleanUrl = url.split('#')[0];
+      const resolved = this.normalizeZipPath(chapterDir + cleanUrl);
+      const blob = assetUrlMap.get(resolved);
+      if (blob) {
+        return `${prefix}${blob}${suffix}`;
+      }
+      return match;
+    });
+
+    // 4. Regex pass for CSS url(...) references
+    rewritten = rewritten.replace(/url\(\s*["']?([^"')]+)["']?\s*\)/gi, (match, url) => {
+      if (url.startsWith('data:') || url.startsWith('blob:') || url.startsWith('http')) return match;
+      const cleanUrl = url.split('#')[0];
+      const resolved = this.normalizeZipPath(chapterDir + cleanUrl);
+      const blob = assetUrlMap.get(resolved);
+      if (blob) {
+        return `url("${blob}")`;
+      }
+      return match;
+    });
+
+    // 5. DOM parser pass to remap DOM elements and collect head styles
+    const parser = new DOMParser();
+    const doc = parser.parseFromString(rewritten, 'text/html');
+
+    const mediaElements = Array.from(doc.querySelectorAll('img, image, source, video, audio'));
+    for (const el of mediaElements) {
+      const tagName = el.tagName.toLowerCase();
+      if (tagName === 'image') {
+        const rawHref = el.getAttribute('xlink:href') || el.getAttribute('href') || el.getAttributeNS('http://www.w3.org/1999/xlink', 'href') || '';
+        if (rawHref && !rawHref.startsWith('blob:') && !rawHref.startsWith('data:') && !rawHref.startsWith('http')) {
+          const resolved = this.normalizeZipPath(chapterDir + rawHref.split('#')[0]);
+          const blob = assetUrlMap.get(resolved);
+          if (blob) {
+            el.setAttribute('href', blob);
+            el.setAttribute('xlink:href', blob);
+            try {
+              el.setAttributeNS('http://www.w3.org/1999/xlink', 'href', blob);
+            } catch {}
+          }
+        }
+      } else {
+        const rawSrc = el.getAttribute('src') || '';
+        if (rawSrc && !rawSrc.startsWith('blob:') && !rawSrc.startsWith('data:') && !rawSrc.startsWith('http')) {
+          const resolved = this.normalizeZipPath(chapterDir + rawSrc.split('#')[0]);
+          const blob = assetUrlMap.get(resolved);
+          if (blob) {
+            el.setAttribute('src', blob);
+          }
         }
       }
     }
 
-    // 2. Rewrite <link rel="stylesheet" href="...">
     const links = Array.from(doc.querySelectorAll('link[rel="stylesheet"][href]'));
     for (const link of links) {
       const rawHref = link.getAttribute('href') || '';
       if (rawHref && !rawHref.startsWith('http') && !rawHref.startsWith('blob:')) {
-        const resolvedPath = this.normalizeZipPath(chapterDir + rawHref);
-        const blobUrl = assetUrlMap.get(resolvedPath);
+        const resolved = this.normalizeZipPath(chapterDir + rawHref.split('#')[0]);
+        const blobUrl = assetUrlMap.get(resolved);
         if (blobUrl) {
           link.setAttribute('href', blobUrl);
         }
@@ -297,7 +374,7 @@ export class EPUBRenderer implements DocumentRenderer {
     }
 
     // Extract body content or complete HTML container
-    const bodyContent = doc.body?.innerHTML || rawHtml;
+    const bodyContent = doc.body?.innerHTML || rewritten;
     const headStyles = Array.from(doc.head?.querySelectorAll('style, link[rel="stylesheet"]') || [])
       .map(el => el.outerHTML)
       .join('\n');
@@ -472,7 +549,13 @@ export class EPUBRenderer implements DocumentRenderer {
 
     for (const chapter of this.chapters) {
       this.offscreenStage.innerHTML = `
-        <div style="box-sizing: border-box; padding: 48px 56px; font-family: 'Geist', 'Inter', -apple-system, sans-serif; font-size: 16px; line-height: 1.65;">
+        <style>
+          img, svg { max-width: 100%; height: auto; display: block; margin: 16px auto; }
+          svg { max-height: 85vh; }
+          table { max-width: 100%; border-collapse: collapse; margin: 12px 0; }
+          th, td { padding: 6px 10px; }
+        </style>
+        <div style="box-sizing: border-box; padding: 48px 56px; font-family: 'Geist', 'Inter', -apple-system, sans-serif; font-size: 16px; line-height: 1.65; word-break: break-word;">
           ${chapter.htmlContent}
         </div>
       `;
@@ -558,63 +641,44 @@ export class EPUBRenderer implements DocumentRenderer {
           margin: 16px auto;
           border-radius: 4px;
         }
+        .epub-page-content svg {
+          max-width: 100% !important;
+          height: auto !important;
+          max-height: 85vh;
+          display: block;
+          margin: 0 auto;
+        }
+        .epub-page-content svg image {
+          max-width: 100%;
+          height: auto;
+        }
         .epub-page-content table {
           max-width: 100%;
           border-collapse: collapse;
-          margin: 16px 0;
+          margin: 12px 0;
         }
         .epub-page-content th, .epub-page-content td {
-          border: 1px solid var(--outline-variant, #D0D4DC);
-          padding: 8px 12px;
+          padding: 6px 10px;
+          vertical-align: top;
         }
-        .dark .epub-page-content th, .dark .epub-page-content td {
+        .epub-page-content table[border]:not([border="0"]) th,
+        .epub-page-content table[border]:not([border="0"]) td,
+        .epub-page-content table.bordered th,
+        .epub-page-content table.bordered td {
+          border: 1px solid var(--outline-variant, #D0D4DC);
+        }
+        .dark .epub-page-content table[border]:not([border="0"]) th,
+        .dark .epub-page-content table[border]:not([border="0"]) td,
+        .dark .epub-page-content table.bordered th,
+        .dark .epub-page-content table.bordered td {
           border-color: #4B5263 !important;
         }
         .epub-page-content a {
           color: var(--primary, #0078D4);
           text-decoration: underline;
         }
-        .epub-chapter-header {
-          display: flex;
-          align-items: center;
-          justify-content: space-between;
-          font-size: 11px;
-          font-weight: 600;
-          letter-spacing: 0.05em;
-          text-transform: uppercase;
-          color: var(--on-surface-variant, #555D67);
-          border-bottom: 1px solid var(--outline-variant, #E5E7EB);
-          padding-bottom: 8px;
-          margin-bottom: 32px;
-        }
-        .dark .epub-chapter-header {
-          color: #8C92A4 !important;
-          border-bottom-color: #3F4452 !important;
-        }
-        .epub-chapter-footer {
-          display: flex;
-          align-items: center;
-          justify-content: space-between;
-          font-size: 11px;
-          color: var(--on-surface-variant, #555D67);
-          border-top: 1px solid var(--outline-variant, #E5E7EB);
-          padding-top: 12px;
-          margin-top: 48px;
-        }
-        .dark .epub-chapter-footer {
-          color: #8C92A4 !important;
-          border-top-color: #3F4452 !important;
-        }
       </style>
-      <div class="epub-chapter-header">
-        <span>${this.metadata.title || 'EPUB Document'}</span>
-        <span>Chapter ${pageIndex + 1} of ${this.chapters.length}</span>
-      </div>
       ${chapter.htmlContent}
-      <div class="epub-chapter-footer">
-        <span>${chapter.title}</span>
-        <span>Page ${pageIndex + 1}</span>
-      </div>
     `;
 
     chapterContainer.style.width = `${size.width}px`;
