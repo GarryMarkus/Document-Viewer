@@ -20,7 +20,75 @@
 
 ---
 
-## 2. Unified Full Architecture Diagram
+## 2. High-Level System Overview
+
+The high-level system overview diagram below illustrates the core architectural boundaries, primary tiers, persistent data stores, and external integrations in a presentation-ready container view.
+
+```mermaid
+flowchart TB
+
+    subgraph CLIENT_TIER ["Presentation & Client Tier"]
+        USER["Desktop User & Windows Shell<br/>[Win32 File Drops / CLI Arguments]<br/>Primary User Persona & Ingestion Triggers"]
+        CLIENT_UI["Desktop Client Application<br/>[React 19 / TypeScript / Vite 7]<br/>Multi-Tab Workspace, Virtual Scroll & Polymorphic Renderers"]
+        WEBVIEW["Embedded Browser Engine<br/>[Microsoft Edge WebView2 Runtime]<br/>Hardware-Accelerated HTML5 Canvas, SVG & DOM Shell"]
+    end
+
+    subgraph GATEWAY_TIER ["Gateway & Security Tier"]
+        TAURI_IPC["Native IPC Command Gateway<br/>[Tauri v2 IPC / Serde JSON]<br/>Secure IPC Command Dispatcher & Capability Policies"]
+    end
+
+    subgraph SERVICES_TIER ["Core Native Application Services Tier"]
+        TAURI_CORE["Application Core Runtime<br/>[Rust / docs_reader_lib]<br/>Native Window Management, Startup Routing & File I/O"]
+        JOB_QUEUE["Async Conversion Engine<br/>[Rust Worker Thread Pool / Mutex Queue]<br/>Cancellable Background Document Conversion Workers"]
+    end
+
+    subgraph STORAGE_TIER ["Persistence & Caching Tier"]
+        LOCAL_CACHE["Document Conversion Cache<br/>[%LOCALAPPDATA% / FNV-1a Hashed PDFs]<br/>Deterministic LRU Disk Cache (500MB Cap, 7-Day TTL)"]
+        LOCAL_STORE["Browser LocalStorage<br/>[Web Storage API]<br/>Theme Preferences, UI State & Recent Files Registry"]
+    end
+
+    subgraph EXTERNAL_TIER ["Host OS & External Integrations"]
+        MS_OFFICE["Microsoft Office Automation<br/>[PowerShell / Word & PPT COM Interop]<br/>Native High-Fidelity Office-to-PDF Conversion"]
+        LIBRE_OFFICE["LibreOffice Fallback Engine<br/>[Headless CLI / soffice.exe]<br/>Secondary Portable Document Converter"]
+        WIN_SHELL["Windows Shell & Win32 APIs<br/>[explorer.exe / Win32 Job Objects]<br/>File Reveal in Folder & Process Sandboxing"]
+    end
+
+    %% User Interactions & Client Rendering
+    USER -->|"User Actions & File Drops"| CLIENT_UI
+    CLIENT_UI -->|"DOM & Canvas Paint Calls"| WEBVIEW
+    CLIENT_UI -->|"State Persistence [JSON]"| LOCAL_STORE
+
+    %% Client <-> Gateway IPC
+    CLIENT_UI -->|"IPC Command Invocations [JSON]"| TAURI_IPC
+    TAURI_IPC -->|"Native Function Calls"| TAURI_CORE
+    TAURI_CORE -->|"Event Stream [conversion-job-progress]"| TAURI_IPC
+    TAURI_IPC -->|"IPC Responses & Push Events"| CLIENT_UI
+
+    %% Core Services <-> Queue & Cache
+    TAURI_CORE -->|"Enqueues Conversion Tasks"| JOB_QUEUE
+    TAURI_CORE -->|"Lookup / Read Cached Artifacts"| LOCAL_CACHE
+    TAURI_CORE -->|"Shell Execution & Window Drag"| WIN_SHELL
+
+    %% Queue <-> External Tools & Cache Output
+    JOB_QUEUE -->|"PowerShell Interop Scripts"| MS_OFFICE
+    JOB_QUEUE -->|"Headless CLI Execution"| LIBRE_OFFICE
+    JOB_QUEUE -->|"Persists Converted PDF Artifacts"| LOCAL_CACHE
+```
+
+### High-Level System Architecture Summary
+
+#### Architectural Pattern & Topology
+Docs Reader follows an **Offline Desktop Hybrid Architecture**, conceptually organized into a reactive client presentation tier hosted within Microsoft Edge WebView2 and an event-driven native core service layer written in Rust via Tauri v2. Rather than relying on cloud microservices or external server infrastructure, the system functions as a completely self-contained, air-gapped desktop system where all IPC routing, concurrent task execution, document transformation, and caching occur locally on the host machine. The architecture enforces strict boundary isolation between the untrusted web frontend sandbox and the privileged native Win32/Rust subsystem through a fine-grained capability security model and asynchronous JSON-RPC IPC dispatchers.
+
+#### Primary Request & Document Processing Lifecycle
+The end-to-end request lifecycle begins when a user supplies a file through CLI arguments, system drag-and-drop, or native file pickers into the React application tier. Native documents (PDF, EPUB) and spreadsheet workbooks (XLSX) are parsed and rendered directly in-memory on the client via polymorphic TypeScript engine implementations (`PDFRenderer`, `EPUBRenderer`, `XLSXRenderer`) backed by an offset-precomputed, zero Cumulative Layout Shift (0 CLS) virtualized scroll container. Complex Office formats (DOCX, PPTX) trigger an asynchronous query across the Tauri IPC gateway into the native Rust conversion subsystem. The engine inspects a 64-bit FNV-1a content-hashed disk cache in `%LOCALAPPDATA%`; upon a cache miss, the job is submitted to a prioritized background worker thread pool (`job_queue.rs`) that orchestrates headless Microsoft Office COM automation (or LibreOffice CLI fallback) under hidden Win32 Job Object flags (`CREATE_NO_WINDOW`), streaming real-time conversion progress events back to the client before rendering the resulting PDF artifact.
+
+#### Technology Stack Rationale
+The choice of **Tauri v2** and **Rust** delivers near-instant cold startup, minimal memory overhead (<100MB baseline), and direct Win32/COM automation capabilities without bundling a heavy Chromium distribution. **React 19**, **TypeScript 5.8**, and **Vite 7** provide a modern component model with concurrent rendering features and custom virtualized 2D canvas grids (`XlsxGridView`). Document AST parsing and visual fidelity rely on production-proven, client-side libraries—**PDF.js** (utilizing web workers and offscreen canvases), **SheetJS** (custom cell grid math), and **docx-preview** (DOM section extraction)—complemented by local filesystem persistence for fast resumption and deterministic LRU cache recycling (capped at 500MB).
+
+---
+
+## 3. Unified Full Architecture Diagram
 
 The unified Mermaid diagram below captures the complete end-to-end architecture across all layers: System & Infrastructure, Object-Oriented System Design (OOSD), and Runtime Data Flows.
 
@@ -288,7 +356,7 @@ flowchart TB
 
 ---
 
-## 3. Exhaustive System Breakdown by Layer
+## 4. Exhaustive System Breakdown by Layer
 
 ### Layer 1: Client Host, Windows OS & Native Integrations
 - **Platform**: Windows 10 / 11 (x64 architecture).
@@ -454,7 +522,7 @@ The central document viewer uses a virtualized continuous rendering architecture
 
 ---
 
-## 4. Comprehensive File Registry & Mapping Table
+## 5. Comprehensive File Registry & Mapping Table
 
 | File Path | Primary Technology | Key Responsibilities & Module Role |
 | :--- | :--- | :--- |
