@@ -28,14 +28,11 @@ The unified Mermaid diagram below captures the complete end-to-end architecture 
 flowchart TB
 
     %% =========================================================================
-    %% SUBGRAPH 1: SYSTEM & INFRASTRUCTURE ARCHITECTURE
+    %% 1. SYSTEM & INFRASTRUCTURE ARCHITECTURE
     %% =========================================================================
-    subgraph SUB_INFRA["1. System & Infrastructure Architecture"]
-        direction TB
-
-        subgraph INF_HOST["Windows OS Host & Native Runtime"]
+    subgraph SUB_INFRA ["1. System & Infrastructure Architecture"]
+        subgraph INF_HOST ["Windows OS Host & Native Platform"]
             OS_WIN["Windows 10 / 11 (x64 Host OS)<br/>Win32 Subsystem"]
-            WEBVIEW2["Microsoft Edge WebView2 Runtime<br/>Chromium Embedded Frame"]
             EXPLORER["Windows Explorer Shell<br/>explorer.exe /select, path"]
             MS_WORD_COM["Microsoft Word COM Automation<br/>Word.Application (SaveAs PDF:17)"]
             MS_PPT_COM["Microsoft PowerPoint COM Automation<br/>PowerPoint.Application (SaveAs PDF:32)"]
@@ -43,147 +40,144 @@ flowchart TB
             WIN_JOB["Windows Job Object & Process Flags<br/>CREATE_NO_WINDOW (0x08000000)"]
         end
 
-        subgraph INF_TAURI["Tauri v2 Native Rust Backend (src-tauri)"]
+        subgraph INF_TAURI ["Tauri v2 Native Rust Backend (src-tauri)"]
             TAURI_MAIN["Tauri Entry Point<br/>src-tauri/src/main.rs<br/>docs_reader_lib::run()"]
             TAURI_CONF["Tauri Configuration & Capabilities<br/>src-tauri/tauri.conf.json<br/>capabilities/default.json"]
-            
-            subgraph INF_IPC["IPC Command Layer (src-tauri/src/lib.rs)"]
-                CMD_STARTUP["check_startup_file()<br/>Inspects std::env::args"]
-                CMD_READ_BYTES["read_file_bytes(path: String)<br/>Zero-copy IPC byte response"]
-                CMD_SHOW_FOLDER["show_in_folder(path: String)<br/>Spawns explorer /select"]
-                CMD_CHECK_CACHE["check_office_cache(path, filename)<br/>Fast cache lookup"]
-                CMD_CONVERT_JOB["convert_document_job(tab_id, path, filename, bytes)<br/>Dispatches to thread pool"]
-                CMD_CANCEL_JOB["cancel_conversion_job(tab_id)<br/>Signals AtomicBool token"]
-                CMD_CONVERT_PDF["convert_office_to_pdf(path)<br/>Synchronous task wrapper"]
-                CMD_CONVERT_BYTES["convert_office_bytes_to_pdf(bytes, filename)<br/>Memory conversion wrapper"]
-            end
-
-            subgraph INF_QUEUE["Conversion Queue (src-tauri/src/job_queue.rs)"]
-                QUEUE_STATE["QUEUE_STATE (LazyLock Mutex)<br/>• queue: VecDeque(JobItem)<br/>• running: usize (Max 2)<br/>• active_tokens: HashMap(tab_id, Arc(AtomicBool))"]
-                WORKER_POOL["Background Worker Threads<br/>tauri::async_runtime::spawn_blocking"]
-                EVENT_EMITTER["IPC Event Emitter<br/>app.emit(conversion-job-progress)"]
-            end
-
-            subgraph INF_CONV["Converter & Cache Subsystem (src-tauri/src/converter.rs)"]
-                FNV_HASH["fnv1a_hash(bytes: Uint8Array) -> u64<br/>64-bit FNV-1a Content Hashing"]
-                CACHE_KEY_GEN["compute_file_cache_key() / compute_bytes_cache_key()<br/>Key: stem_size_mtime_hash"]
-                CACHE_MGR["clean_cache(cache_dir: &Path)<br/>LRU Eviction (500MB cap, 400MB target, 7d TTL)"]
-                OFFICE_EXEC["perform_office_conversion_cancellable()<br/>PowerShell COM Script / soffice runner"]
-            end
-
-            subgraph INF_PROC["Process Utilities (src-tauri/src/process_utils.rs)"]
-                PROC_SPAWN["spawn_process(program, args)<br/>Enforces CREATE_NO_WINDOW & piped stdio"]
-                PROC_CANCEL["run_cancellable_process(program, args, cancelled)<br/>Periodic 40ms kill checks"]
-            end
+            WEBVIEW2["Microsoft Edge WebView2 Runtime<br/>Chromium Embedded Frame"]
         end
 
-        subgraph INF_STORAGE["Persistence, Cache & Static Assets"]
+        subgraph INF_IPC ["IPC Command Layer (src-tauri/src/lib.rs)"]
+            CMD_STARTUP["check_startup_file()<br/>Inspects std::env::args"]
+            CMD_READ_BYTES["read_file_bytes(path: String)<br/>Zero-copy IPC byte response"]
+            CMD_SHOW_FOLDER["show_in_folder(path: String)<br/>Spawns explorer /select"]
+            CMD_CHECK_CACHE["check_office_cache(path, filename)<br/>Fast cache lookup"]
+            CMD_CONVERT_JOB["convert_document_job(tab_id, path, filename, bytes)<br/>Dispatches to thread pool"]
+            CMD_CANCEL_JOB["cancel_conversion_job(tab_id)<br/>Signals AtomicBool token"]
+            CMD_CONVERT_PDF["convert_office_to_pdf(path)<br/>Synchronous task wrapper"]
+            CMD_CONVERT_BYTES["convert_office_bytes_to_pdf(bytes, filename)<br/>Memory conversion wrapper"]
+        end
+
+        subgraph INF_QUEUE ["Conversion Queue Subsystem (src-tauri/src/job_queue.rs)"]
+            QUEUE_STATE["QUEUE_STATE (LazyLock Mutex)<br/>queue: VecDeque(JobItem)<br/>running: usize (Max 2)<br/>active_tokens: HashMap(tab_id, Arc(AtomicBool))"]
+            WORKER_POOL["Background Worker Threads<br/>tauri::async_runtime::spawn_blocking"]
+            EVENT_EMITTER["IPC Event Emitter<br/>app.emit(conversion-job-progress)"]
+        end
+
+        subgraph INF_CONV ["Converter & Cache Subsystem (src-tauri/src/converter.rs)"]
+            FNV_HASH["fnv1a_hash(bytes: Uint8Array) -> u64<br/>64-bit FNV-1a Content Hashing"]
+            CACHE_KEY_GEN["compute_file_cache_key() / compute_bytes_cache_key()<br/>Key: stem_size_mtime_hash"]
+            CACHE_MGR["clean_cache(cache_dir: &Path)<br/>LRU Eviction (500MB cap, 400MB target, 7d TTL)"]
+            OFFICE_EXEC["perform_office_conversion_cancellable()<br/>PowerShell COM Script / soffice runner"]
+        end
+
+        subgraph INF_PROC ["Process Utilities (src-tauri/src/process_utils.rs)"]
+            PROC_SPAWN["spawn_process(program, args)<br/>Enforces CREATE_NO_WINDOW & piped stdio"]
+            PROC_CANCEL["run_cancellable_process(program, args, cancelled)<br/>Periodic 40ms kill checks"]
+        end
+
+        subgraph INF_STORAGE ["Persistence, Cache & Static Assets"]
             DISK_CACHE["Disk Conversion Cache<br/>%LOCALAPPDATA%/docs_viewer_cache/conversions/*.pdf"]
-            LOCAL_STORAGE["Browser LocalStorage<br/>• docs_viewer_recent_files<br/>• darkMode: true/false<br/>• dimPages: true/false"]
-            ASSET_DIR["Bundled Static Assets (public/ & dist/)<br/>• pdf.worker.mjs<br/>• cMaps/ & standard_fonts/<br/>• wasm/ & iccs/<br/>• WinUI Symbolic SVGs"]
+            LOCAL_STORAGE["Browser LocalStorage<br/>docs_viewer_recent_files<br/>darkMode: true/false<br/>dimPages: true/false"]
+            ASSET_DIR["Bundled Static Assets (public/ & dist/)<br/>pdf.worker.mjs<br/>cMaps/ & standard_fonts/<br/>wasm/ & iccs/<br/>WinUI Symbolic SVGs"]
         end
     end
 
     %% =========================================================================
-    %% SUBGRAPH 2: OBJECT-ORIENTED SYSTEM DESIGN & CORE COMPONENTS
+    %% 2. OBJECT-ORIENTED SYSTEM DESIGN & CORE COMPONENTS
     %% =========================================================================
-    subgraph SUB_OOSD["2. Object-Oriented System Design (OOSD) & Core Components"]
-        direction TB
-
-        subgraph OOSD_TYPES["Core Domain Entities & Contracts (src/types/ & src/engine/)"]
+    subgraph SUB_OOSD ["2. Object-Oriented System Design (OOSD) & Core Components"]
+        subgraph OOSD_TYPES ["Core Domain Entities & Contracts (src/types/ & src/engine/)"]
             T_FORMAT["DocumentFormat<br/>'pdf' | 'docx' | 'xlsx' | 'pptx' | 'epub' | 'unknown'"]
-            T_METADATA["DocumentMetadata<br/>• title, author, creator, producer<br/>• publisher, language, rights, publicationDate<br/>• coverUrl, pageCount, wordCount, fileSize"]
-            T_OUTLINE["DocumentOutlineItem<br/>• title: string<br/>• pageNum?: number<br/>• level?: number<br/>• href?: string<br/>• items?: DocumentOutlineItem[]"]
-            T_PAGESIZE["DocumentPageSize<br/>• width: number<br/>• height: number"]
-            T_RENDER_OPTS["PageRenderOptions<br/>• scale: number<br/>• rotation: number<br/>• dpr?: number<br/>• isPreview?: boolean"]
-            T_SEARCH_RES["SearchResult<br/>• pageIndex: number<br/>• matchIndex: number<br/>• text: string<br/>• row?: number, col?: number"]
+            T_METADATA["DocumentMetadata<br/>title, author, creator, producer<br/>publisher, language, rights, publicationDate<br/>coverUrl, pageCount, wordCount, fileSize"]
+            T_OUTLINE["DocumentOutlineItem<br/>title: string<br/>pageNum?: number<br/>level?: number<br/>href?: string<br/>items?: DocumentOutlineItem[]"]
+            T_PAGESIZE["DocumentPageSize<br/>width: number<br/>height: number"]
+            T_RENDER_OPTS["PageRenderOptions<br/>scale: number<br/>rotation: number<br/>dpr?: number<br/>isPreview?: boolean"]
+            T_SEARCH_RES["SearchResult<br/>pageIndex: number<br/>matchIndex: number<br/>text: string<br/>row?: number, col?: number"]
             
             INTERFACE_RENDERER["interface DocumentRenderer (src/engine/types.ts)<br/>+ format: DocumentFormat<br/>+ open(data, name, pwd): Promise(DocumentMetadata)<br/>+ getPageCount(): number<br/>+ getPageSize(pageIdx): DocumentPageSize<br/>+ renderPage(pageIdx, canvas, opts, wrapper): Promise(void)<br/>+ cancelRender(pageIdx): void<br/>+ search(query): Promise(SearchResult[])<br/>+ getOutline(): Promise(DocumentOutlineItem[])<br/>+ destroy(): void"]
         end
 
-        subgraph OOSD_RENDERERS["Polymorphic Renderer Implementations (src/engine/renderers/)"]
-            R_PDF["PDFRenderer<br/>src/engine/renderers/PDFRenderer.ts<br/>• pdfDoc: PDFDocumentProxy<br/>• pageProxies: Map(number, PDFPageProxy)<br/>• activeRenderTasks: Map(number, RenderTask)<br/>• Uses PDF.js OffscreenCanvas & TextLayer"]
-            R_DOCX["DOCXRenderer<br/>src/engine/renderers/DOCXRenderer.ts<br/>• offscreenContainer: HTMLDivElement<br/>• pageElements: HTMLElement[]<br/>• Uses docx-preview DOM section extraction"]
-            R_XLSX["XLSXRenderer<br/>src/engine/renderers/XLSXRenderer.ts<br/>• workbook: XLSX.WorkBook<br/>• sheets: Map(string, XlsxSheetData)<br/>• activeSheetName: string<br/>• Uses SheetJS + Custom 2D Canvas"]
-            R_PPTX["PPTXRenderer<br/>src/engine/renderers/PPTXRenderer.ts<br/>• slides: SlideData[]<br/>• slideSize: DocumentPageSize (16:9)<br/>• Uses JSZip OpenXML & speaker notes parser"]
-            R_EPUB["EPUBRenderer<br/>src/engine/renderers/EPUBRenderer.ts<br/>• chapters: SpineChapter[]<br/>• createdBlobUrls: Set(string)<br/>• Uses OCF container, OPF package, Nav/NCX & reflow"]
+        subgraph OOSD_RENDERERS ["Polymorphic Renderer Implementations (src/engine/renderers/)"]
+            R_PDF["PDFRenderer<br/>src/engine/renderers/PDFRenderer.ts<br/>pdfDoc: PDFDocumentProxy<br/>pageProxies: Map(number, PDFPageProxy)<br/>activeRenderTasks: Map(number, RenderTask)<br/>Uses PDF.js OffscreenCanvas & TextLayer"]
+            R_DOCX["DOCXRenderer<br/>src/engine/renderers/DOCXRenderer.ts<br/>offscreenContainer: HTMLDivElement<br/>pageElements: HTMLElement[]<br/>Uses docx-preview DOM section extraction"]
+            R_XLSX["XLSXRenderer<br/>src/engine/renderers/XLSXRenderer.ts<br/>workbook: XLSX.WorkBook<br/>sheets: Map(string, XlsxSheetData)<br/>activeSheetName: string<br/>Uses SheetJS + Custom 2D Canvas"]
+            R_PPTX["PPTXRenderer<br/>src/engine/renderers/PPTXRenderer.ts<br/>slides: SlideData[]<br/>slideSize: DocumentPageSize (16:9)<br/>Uses JSZip OpenXML & speaker notes parser"]
+            R_EPUB["EPUBRenderer<br/>src/engine/renderers/EPUBRenderer.ts<br/>chapters: SpineChapter[]<br/>createdBlobUrls: Set(string)<br/>Uses OCF container, OPF package, Nav/NCX & reflow"]
         end
 
-        subgraph OOSD_STORE["Central Tab Store & Lifecycle Manager (src/store/tabStore.ts)"]
-            TAB_STORE["tabStore (External Store Singleton)<br/>• state: tabs: TabState[], activeTabId?: string<br/>• MAX_ALIVE_TABS = 5<br/>+ addTab(init)<br/>+ closeTab(id)<br/>+ setActiveTab(id)<br/>+ updateTab(id, updates)<br/>+ pruneInactiveTabs(tabs, activeId)<br/>+ setTabScroll(id, scrollTop)<br/>+ setTabPage(id, page)<br/>+ setTabScale(id, scale)<br/>+ toggleTabBookmark(id, pageNum)"]
+        subgraph OOSD_STORE ["Central Tab Store & Lifecycle Manager (src/store/tabStore.ts)"]
+            TAB_STORE["tabStore (External Store Singleton)<br/>state: tabs: TabState[], activeTabId?: string<br/>MAX_ALIVE_TABS = 5<br/>+ addTab(init)<br/>+ closeTab(id)<br/>+ setActiveTab(id)<br/>+ updateTab(id, updates)<br/>+ pruneInactiveTabs(tabs, activeId)<br/>+ setTabScroll(id, scrollTop)<br/>+ setTabPage(id, page)<br/>+ setTabScale(id, scale)<br/>+ toggleTabBookmark(id, pageNum)"]
             HOOK_TABSTORE["useTabStore() (React Hook)<br/>useSyncExternalStore binding"]
         end
 
-        subgraph OOSD_COMPONENTS["React Component Hierarchy (src/components/)"]
+        subgraph OOSD_ROOT ["Application Orchestrator (src/)"]
             C_APP["App.tsx<br/>Root Orchestrator & Global Event Bus"]
-            
-            subgraph C_LAYOUT["Layout Components (src/components/layout/)"]
-                C_TITLEBAR["TitleBar.tsx<br/>• Window drag region<br/>• Tab strip with close/aux-click<br/>• Theme toggle & window controls"]
-                C_RIBBON["CommandRibbon.tsx<br/>• Page jumper input & zoom controls<br/>• Continuous/dual view toggles<br/>• Rotate, print, presentation triggers"]
-                C_RAIL["NavigationRail.tsx<br/>• Icon triggers: Pages, Outline, Bookmarks, Props<br/>• Shortcuts modal trigger (?)"]
-                C_DRAWER["NavigationDrawer.tsx<br/>• Virtualized page/slide thumbnails<br/>• Hierarchical TOC outline tree filter<br/>• Bookmark manager & document metadata"]
-                C_FOOTER["StatusFooter.tsx<br/>• Document status & page indicator<br/>• File size & Read Only badge<br/>• Zoom slider & FPS HUD toggle"]
-                C_SHORTCUTS["ShortcutsModal.tsx<br/>Searchable shortcut & gesture cheatsheet"]
-                C_GOTOPAGE["GoToPageModal.tsx<br/>Direct page jump dialog (Ctrl+G)"]
-            end
-
-            subgraph C_READERS["Specialized Reader Views (src/components/reader/)"]
-                C_VIRTUAL["VirtualScrollContainer.tsx<br/>• Precalculated 0-CLS row offsets<br/>• Directional overscan (1.5x viewport)<br/>• Debounced scaling & focal preservation<br/>• Touchpad & touchscreen pinch tracking"]
-                C_XLSX_GRID["XlsxGridView.tsx<br/>• 2D virtualized HTML5 canvas grid<br/>• Frozen A..Z columns & 1..N rows<br/>• Formula bar (fx) & active cell inspector"]
-                C_PRESENTATION["PresentationView.tsx<br/>• Fullscreen slideshow deck (F5)<br/>• Slide progression & speaker notes HUD"]
-                C_SEARCHBAR["SearchBar.tsx<br/>• Floating acrylic HUD (Ctrl+F)<br/>• Match counter (X of Y) & navigation"]
-                C_FABS["FloatingActionButtons.tsx<br/>Bottom-right zoom overlay controls"]
-            end
-
-            subgraph C_COMMON["Feedback & Developer Views"]
-                C_RECENTS["RecentFilesView.tsx<br/>Dashboard with format badges & drop target"]
-                C_LOADING["DocumentLoadingView.tsx<br/>WinUI animated ring, progress bar & cancel"]
-                C_ERROR["DocumentErrorView.tsx<br/>Password unlock dialog & error states"]
-                C_FPS["FPSOverlay.tsx<br/>Real-time FPS, 1% low & benchmark runner"]
-                C_ICON["FormatIcon.tsx<br/>Format color chip badge renderer"]
-            end
         end
 
-        subgraph OOSD_UTILS["Utility & Helper Modules (src/utils/)"]
-            U_RECENTS["recentFiles.ts<br/>• detectFormat(fileName)<br/>• formatBytes(bytes)<br/>• getRecentFiles() / addRecentFile()"]
-            U_SEARCH["searchHighlight.ts<br/>• applySearchHighlights(root, query, ...)<br/>• DOM TreeWalker highlight span injector"]
+        subgraph OOSD_LAYOUT ["Layout Components (src/components/layout/)"]
+            C_TITLEBAR["TitleBar.tsx<br/>Window drag region<br/>Tab strip with close/aux-click<br/>Theme toggle & window controls"]
+            C_RIBBON["CommandRibbon.tsx<br/>Page jumper input & zoom controls<br/>Continuous/dual view toggles<br/>Rotate, print, presentation triggers"]
+            C_RAIL["NavigationRail.tsx<br/>Icon triggers: Pages, Outline, Bookmarks, Props<br/>Shortcuts modal trigger (?)"]
+            C_DRAWER["NavigationDrawer.tsx<br/>Virtualized page/slide thumbnails<br/>Hierarchical TOC outline tree filter<br/>Bookmark manager & document metadata"]
+            C_FOOTER["StatusFooter.tsx<br/>Document status & page indicator<br/>File size & Read Only badge<br/>Zoom slider & FPS HUD toggle"]
+            C_SHORTCUTS["ShortcutsModal.tsx<br/>Searchable shortcut & gesture cheatsheet"]
+            C_GOTOPAGE["GoToPageModal.tsx<br/>Direct page jump dialog (Ctrl+G)"]
+        end
+
+        subgraph OOSD_READERS ["Specialized Reader Views (src/components/reader/)"]
+            C_VIRTUAL["VirtualScrollContainer.tsx<br/>Precalculated 0-CLS row offsets<br/>Directional overscan (1.5x viewport)<br/>Debounced scaling & focal preservation<br/>Touchpad & touchscreen pinch tracking"]
+            C_XLSX_GRID["XlsxGridView.tsx<br/>2D virtualized HTML5 canvas grid<br/>Frozen A..Z columns & 1..N rows<br/>Formula bar (fx) & active cell inspector"]
+            C_PRESENTATION["PresentationView.tsx<br/>Fullscreen slideshow deck (F5)<br/>Slide progression & speaker notes HUD"]
+            C_SEARCHBAR["SearchBar.tsx<br/>Floating acrylic HUD (Ctrl+F)<br/>Match counter (X of Y) & navigation"]
+            C_FABS["FloatingActionButtons.tsx<br/>Bottom-right zoom overlay controls"]
+        end
+
+        subgraph OOSD_FEEDBACK ["Feedback & Auxiliary Views (src/components/)"]
+            C_RECENTS["RecentFilesView.tsx<br/>Dashboard with format badges & drop target"]
+            C_LOADING["DocumentLoadingView.tsx<br/>WinUI animated ring, progress bar & cancel"]
+            C_ERROR["DocumentErrorView.tsx<br/>Password unlock dialog & error states"]
+            C_FPS["FPSOverlay.tsx<br/>Real-time FPS, 1% low & benchmark runner"]
+            C_ICON["FormatIcon.tsx<br/>Format color chip badge renderer"]
+        end
+
+        subgraph OOSD_UTILS ["Utility & Helper Modules (src/utils/)"]
+            U_RECENTS["recentFiles.ts<br/>detectFormat(fileName)<br/>formatBytes(bytes)<br/>getRecentFiles() / addRecentFile()"]
+            U_SEARCH["searchHighlight.ts<br/>applySearchHighlights(root, query, ...)<br/>DOM TreeWalker highlight span injector"]
         end
     end
 
     %% =========================================================================
-    %% SUBGRAPH 3: DATA FLOW & STATE MANAGEMENT LIFECYCLES
+    %% 3. DATA FLOW & STATE MANAGEMENT LIFECYCLES
     %% =========================================================================
-    subgraph SUB_DATAFLOW["3. Data Flow & State Management Lifecycles"]
-        direction TB
-
-        subgraph DF_INGEST["Document Ingestion & File Loading Flow"]
+    subgraph SUB_DATAFLOW ["3. Data Flow & State Management Lifecycles"]
+        subgraph DF_INGEST ["Data Flow: Document Ingestion & Loading"]
             FLOW_TRIGGER["Input Triggers:<br/>1. CLI argument (check_startup_file)<br/>2. Windows file drop (onDragDropEvent)<br/>3. Open dialog / file input (openNativeFile)<br/>4. Recent files item click (handleSelectRecent)"]
             FLOW_READ["read_file_bytes(path)<br/>Rust fs::read -> binary Uint8Array"]
             FLOW_TAB_INIT["tabStore.addTab()<br/>Initializes TabState with status: 'loading'"]
         end
 
-        subgraph DF_CONV["Office Background Conversion & Cache Flow"]
+        subgraph DF_CONV ["Data Flow: Office Conversion & Cache"]
             FLOW_CACHE_QUERY["check_office_cache(path, filename)<br/>Inspects hash in %LOCALAPPDATA%"]
             FLOW_JOB_DISPATCH["convert_document_job(tab_id, path, filename, bytes)<br/>Submitted to QUEUE_STATE"]
             FLOW_PROGRESS["app.emit(conversion-job-progress)<br/>Real-time percent & stage updates"]
             FLOW_CONV_OUT["PDF Output Artifact Written<br/>Cache saved -> read_file_bytes(cachedPdfPath)"]
         end
 
-        subgraph DF_RENDER["Rendering & Virtual Scroll Cycle"]
+        subgraph DF_RENDER ["Data Flow: Rendering & Virtual Scroll"]
             FLOW_INSTANTIATE["Instantiate Renderer Instance<br/>PDFRenderer | DOCXRenderer | XLSXRenderer | PPTXRenderer | EPUBRenderer"]
             FLOW_OPEN["renderer.open(bytes, name, password)<br/>Parses AST/DOM, extracts metadata & outline"]
             FLOW_LAYOUT["VirtualScrollContainer Measure Phase<br/>Precalculates PageRow coordinates (0 CLS)"]
             FLOW_PAINT["Visible Window + 1.5x Directional Overscan<br/>renderer.renderPage(index, canvas, opts, wrapper)"]
         end
 
-        subgraph DF_SEARCH["In-Document Search & Selection Flow"]
+        subgraph DF_SEARCH ["Data Flow: In-Document Search & Selection"]
             FLOW_SEARCH_INPUT["User types query in SearchBar (Ctrl+F)"]
             FLOW_SEARCH_EXEC["Debounced renderer.search(query)<br/>Returns SearchResult[] array"]
             FLOW_SEARCH_NAV["handlePageChange(result.pageIndex + 1)<br/>Auto-scrolls viewport to match"]
             FLOW_SEARCH_DOM["applySearchHighlights()<br/>Injects .search-highlight-active spans"]
         end
 
-        subgraph DF_PRUNE["Tab Switching & LRU Memory Eviction Flow"]
+        subgraph DF_PRUNE ["Data Flow: Tab Switching & LRU Memory Eviction"]
             FLOW_TAB_SWITCH["User clicks tab / presses Ctrl+Tab / Ctrl+1..9"]
             FLOW_ACTIVE_SET["tabStore.setActiveTab(id)<br/>Updates lastActiveTime"]
             FLOW_EVICT["pruneInactiveTabs()<br/>Destroys renderers outside top 5 active tabs"]
@@ -206,7 +200,7 @@ flowchart TB
     CACHE_MGR -->|"Reads & Writes Cached PDFs"| DISK_CACHE
 
     %% Tauri Backend Internal Wiring
-    TAURI_MAIN -->|"Registers IPC Handlers"| INF_IPC
+    TAURI_MAIN -->|"Registers IPC Handlers"| CMD_STARTUP
     CMD_CONVERT_JOB -->|"Submits JobItem"| QUEUE_STATE
     QUEUE_STATE -->|"Executes on thread pool"| WORKER_POOL
     WORKER_POOL -->|"Invokes with AtomicBool"| OFFICE_EXEC
@@ -226,14 +220,14 @@ flowchart TB
     EVENT_EMITTER -->|"listen('conversion-job-progress')"| C_APP
     C_DRAWER -->|"invoke('show_in_folder')"| CMD_SHOW_FOLDER
 
-    %% OOSD Interface Inheritances (Valid Flowchart Syntax)
+    %% OOSD Interface Inheritances
     R_PDF -.->|implements| INTERFACE_RENDERER
     R_DOCX -.->|implements| INTERFACE_RENDERER
     R_XLSX -.->|implements| INTERFACE_RENDERER
     R_PPTX -.->|implements| INTERFACE_RENDERER
     R_EPUB -.->|implements| INTERFACE_RENDERER
 
-    %% OOSD Types Associations (Valid Flowchart Syntax)
+    %% OOSD Types Associations
     INTERFACE_RENDERER -.->|uses| T_FORMAT
     INTERFACE_RENDERER -.->|uses| T_METADATA
     INTERFACE_RENDERER -.->|uses| T_OUTLINE
@@ -271,7 +265,7 @@ flowchart TB
     C_VIRTUAL -->|"Executes text highlighting"| U_SEARCH
     ASSET_DIR -.->|"Web Worker & Fonts"| R_PDF
 
-    %% Data Flow Connections (Single Edges for Universal Parser Support)
+    %% Data Flow Connections
     FLOW_TRIGGER --> FLOW_READ
     FLOW_READ --> FLOW_TAB_INIT
     FLOW_TAB_INIT -->|"If Office format (.docx/.xlsx/.pptx)"| FLOW_CACHE_QUERY
