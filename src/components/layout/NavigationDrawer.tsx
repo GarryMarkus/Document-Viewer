@@ -17,6 +17,7 @@ interface NavigationDrawerProps {
   filePath?: string;
   bookmarks: number[];
   onToggleBookmark: (page: number) => void;
+  minimalDark?: boolean;
 }
 
 export default function NavigationDrawer({
@@ -32,6 +33,7 @@ export default function NavigationDrawer({
   filePath,
   bookmarks,
   onToggleBookmark,
+  minimalDark = false,
 }: NavigationDrawerProps) {
   const [thumbnails, setThumbnails] = React.useState<Map<number, string>>(new Map());
   const [outlineFilter, setOutlineFilter] = React.useState('');
@@ -126,24 +128,26 @@ export default function NavigationDrawer({
   const itemUnit = format === 'pptx' ? 'slides' : format === 'epub' ? 'chapters' : 'pages';
 
   return (
-    <aside className="w-60 bg-surface-container-low border-r border-outline-variant flex flex-col shrink-0 select-none h-full z-20 transition-all duration-200">
+    <aside className={`${minimalDark ? 'w-52 bg-[#252526] border-r border-white/10 text-[#CCCCCC]' : 'w-60 bg-surface-container-low border-r border-outline-variant'} flex flex-col shrink-0 select-none h-full z-20 transition-all duration-200`}>
       {/* Header */}
-      <div className="p-2.5 bg-surface-container/60 border-b border-outline-variant/60 flex items-center justify-between">
-        <span className="font-semibold text-xs text-on-surface uppercase tracking-wider pl-1">
-          {activeTab === 'pages' ? pagesLabel :
-           activeTab === 'outline' ? (format === 'docx' ? 'Headings Map' : 'Outline') :
-           activeTab === 'bookmarks' ? 'Bookmarks' : 'Properties'}
-        </span>
-        <button
-          onClick={onClose}
-          className="w-5 h-5 rounded flex items-center justify-center text-on-surface-variant hover:bg-surface-hover hover:text-on-surface transition-colors"
-          title="Collapse Panel (F9)"
-        >
-          <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-            <polyline points="15 18 9 12 15 6" />
-          </svg>
-        </button>
-      </div>
+      {!minimalDark && (
+        <div className="p-2.5 bg-surface-container/60 border-b border-outline-variant/60 flex items-center justify-between">
+          <span className="font-semibold text-xs text-on-surface uppercase tracking-wider pl-1">
+            {activeTab === 'pages' ? pagesLabel :
+             activeTab === 'outline' ? (format === 'docx' ? 'Headings Map' : 'Outline') :
+             activeTab === 'bookmarks' ? 'Bookmarks' : 'Properties'}
+          </span>
+          <button
+            onClick={onClose}
+            className="w-5 h-5 rounded flex items-center justify-center text-on-surface-variant hover:bg-surface-hover hover:text-on-surface transition-colors"
+            title="Collapse Panel (F9)"
+          >
+            <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <polyline points="15 18 9 12 15 6" />
+            </svg>
+          </button>
+        </div>
+      )}
 
       {/* Main Drawer Body */}
       <div className="flex-1 overflow-y-auto p-2">
