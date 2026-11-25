@@ -1,26 +1,16 @@
 use std::fs;
 use std::path::Path;
+use tauri::{Manager, WindowEvent};
 
+pub mod process_utils;
+pub mod converter;
+pub mod job_queue;
+pub mod window_manager;
 
 #[tauri::command]
 fn check_startup_file() -> Option<String> {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    let supported = ["pdf", "docx", "doc", "xlsx", "xls", "csv", "pptx", "ppt", "epub"];
-    for arg in args {
-        if arg.starts_with("--") {
-            continue;
-        }
-        let path = Path::new(&arg);
-        if path.exists() && path.is_file() {
-            if let Some(ext) = path.extension() {
-                let ext_lower = ext.to_string_lossy().to_lowercase();
-                if supported.contains(&ext_lower.as_str()) {
-                    return Some(arg);
-                }
-            }
-        }
-    }
-    None
+    window_manager::extract_supported_file_from_args(&args)
 }
 
 #[tauri::command]
@@ -28,10 +18,6 @@ fn read_file_bytes(path: String) -> Result<tauri::ipc::Response, String> {
     let bytes = fs::read(path).map_err(|e| e.to_string())?;
     Ok(tauri::ipc::Response::new(bytes))
 }
-
-pub mod process_utils;
-pub mod converter;
-pub mod job_queue;
 
 #[tauri::command]
 fn show_in_folder(path: String) -> Result<(), String> {
@@ -88,7 +74,26 @@ async fn convert_office_bytes_to_pdf(app: tauri::AppHandle, bytes: Vec<u8>, file
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        .manage(window_manager::WindowRegistry::default())
+        .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
+            if let Some(file_path) = window_manager::extract_supported_file_from_args(&args.into_iter().skip(1).collect::<Vec<_>>()) {
+                let name = Path::new(&file_path)
+                    .file_name()
+                    .map(|n| n.to_string_lossy().to_string())
+                    .unwrap_or_else(|| "Document".to_string());
+                let _ = window_manager::open_minimal_window_internal(app, Some(file_path), name, None, None, None);
+            } else if let Some(win) = app.get_webview_window("workspace").or_else(|| app.get_webview_window("main")) {
+                let _ = win.show();
+                let _ = win.unminimize();
+                let _ = win.set_focus();
+            }
+        }))
         .plugin(tauri_plugin_opener::init())
+        .on_window_event(|window, event| {
+            if let WindowEvent::Destroyed = event {
+                window_manager::remove_window_from_registry(window.app_handle(), window.label());
+            }
+        })
         .invoke_handler(tauri::generate_handler![
             check_startup_file,
             read_file_bytes,
@@ -97,7 +102,14 @@ pub fn run() {
             convert_document_job,
             cancel_conversion_job,
             convert_office_to_pdf,
-            convert_office_bytes_to_pdf
+            convert_office_bytes_to_pdf,
+            window_manager::open_minimal_window,
+            window_manager::register_minimal_window,
+            window_manager::update_window_doc_state,
+            window_manager::get_window_doc_state,
+            window_manager::take_temp_file_bytes,
+            window_manager::merge_windows_to_max_view,
+            window_manager::take_pending_merge
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
