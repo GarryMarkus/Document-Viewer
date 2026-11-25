@@ -4,6 +4,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 
 import TitleBar from './components/layout/TitleBar';
+import MinimalTitleBar from './components/layout/MinimalTitleBar';
 import CommandRibbon from './components/layout/CommandRibbon';
 import NavigationRail from './components/layout/NavigationRail';
 import NavigationDrawer from './components/layout/NavigationDrawer';
@@ -32,7 +33,29 @@ import { useTabStore, TabState } from './store/tabStore';
 
 const appWindow = getCurrentWindow();
 
+interface WindowDocState {
+  label: string;
+  path?: string | null;
+  name: string;
+  current_page: number;
+  scale: number;
+  scroll_top: number;
+  temp_id?: string | null;
+}
+
+interface PendingMerge {
+  docs: WindowDocState[];
+  active_label: string;
+}
+
+const initialUrlParams = new URLSearchParams(window.location.search);
+const INITIAL_VIEW_MODE: 'minimal' | 'max' =
+  initialUrlParams.get('mode') === 'minimal' ? 'minimal' : 'max';
+
 function App() {
+  const [viewMode, setViewMode] = useState<'minimal' | 'max'>(INITIAL_VIEW_MODE);
+  const [isPinned, setIsPinned] = useState(false);
+
   // Theme state
   const [darkMode, setDarkMode] = useState(() => {
     return localStorage.getItem('darkMode') === 'true';
@@ -358,29 +381,188 @@ function App() {
     setRecentFiles(updated);
   }, [addTab]);
 
-  // Handle Startup File (CLI arg or Windows double click)
-  useEffect(() => {
-    const handleStartupFile = async () => {
+  // Open any file in its own minimal reader window
+  const openInMinimalWindow = useCallback(async (
+    name: string,
+    filePath?: string,
+    bytes?: Uint8Array,
+    lastPage?: number,
+    lastScrollTop?: number
+  ) => {
+    try {
+      await invoke('open_minimal_window', {
+        path: filePath ?? null,
+        name,
+        bytes: filePath ? null : (bytes ? Array.from(bytes) : null),
+        lastPage: lastPage ?? null,
+        lastScrollTop: lastScrollTop ?? null,
+      });
+    } catch (e) {
+      console.error('Failed to open minimal window, falling back to tab:', e);
+      if (bytes) {
+        await openDocumentBytes(name, bytes, filePath, lastPage, lastScrollTop);
+      }
+    }
+  }, [openDocumentBytes]);
+
+  // Apply merged windows into tabs in Max View
+  const applyMergedDocs = useCallback(async (merge: PendingMerge) => {
+    setViewMode('max');
+    let targetActiveId: string | undefined;
+
+    for (const doc of merge.docs) {
       try {
-        const filePath = await invoke<string | null>('check_startup_file');
-        if (filePath) {
-          const name = filePath.split(/[\\/]/).pop() || 'Document.pdf';
-          const fileBytes = await invoke<Uint8Array>('read_file_bytes', { path: filePath });
-          await openDocumentBytes(name, fileBytes, filePath);
+        let fileBytes: Uint8Array | undefined;
+        if (doc.path) {
+          fileBytes = await invoke<Uint8Array>('read_file_bytes', { path: doc.path });
+        } else if (doc.temp_id) {
+          fileBytes = await invoke<Uint8Array>('take_temp_file_bytes', { tempId: doc.temp_id });
+        }
+        if (fileBytes) {
+          const tabId = doc.path || `${doc.name}-${Date.now()}`;
+          await openDocumentBytes(doc.name, fileBytes, doc.path || undefined, doc.current_page, doc.scroll_top);
+          if (doc.scale && doc.scale !== 1.2) {
+            setTabScale(tabId, doc.scale);
+          }
+          if (doc.label === merge.active_label) {
+            targetActiveId = tabId;
+          }
         }
       } catch (e) {
-        console.error('Failed to load startup file:', e);
+        console.error('Failed to restore merged window:', doc.name, e);
+      }
+    }
+
+    if (targetActiveId) {
+      setActiveTab(targetActiveId);
+    }
+  }, [openDocumentBytes, setTabScale, setActiveTab]);
+
+  // Initialize window (minimal window doc, pending merge, or startup CLI file)
+  useEffect(() => {
+    const initWindow = async () => {
+      try {
+        if (INITIAL_VIEW_MODE === 'minimal') {
+          const docState = await invoke<WindowDocState | null>('get_window_doc_state', {
+            label: appWindow.label,
+          });
+          if (docState) {
+            let fileBytes: Uint8Array | undefined;
+            if (docState.path) {
+              fileBytes = await invoke<Uint8Array>('read_file_bytes', { path: docState.path });
+            } else if (docState.temp_id) {
+              fileBytes = await invoke<Uint8Array>('take_temp_file_bytes', { tempId: docState.temp_id });
+            }
+            if (fileBytes) {
+              await openDocumentBytes(
+                docState.name,
+                fileBytes,
+                docState.path || undefined,
+                docState.current_page,
+                docState.scroll_top
+              );
+            }
+          }
+          return;
+        }
+
+        const pending = await invoke<PendingMerge | null>('take_pending_merge');
+        if (pending && pending.docs.length > 0) {
+          await applyMergedDocs(pending);
+          return;
+        }
+
+        if (appWindow.label === 'main') {
+          const filePath = await invoke<string | null>('check_startup_file');
+          if (filePath) {
+            const name = filePath.split(/[\\/]/).pop() || 'Document.pdf';
+            setViewMode('minimal');
+            await invoke('register_minimal_window', {
+              doc: {
+                label: appWindow.label,
+                path: filePath,
+                name,
+                current_page: 1,
+                scale: 1.2,
+                scroll_top: 0,
+                temp_id: null,
+              },
+            });
+            const fileBytes = await invoke<Uint8Array>('read_file_bytes', { path: filePath });
+            await openDocumentBytes(name, fileBytes, filePath);
+          }
+        }
+      } catch (e) {
+        console.error('Failed to initialize window:', e);
       }
     };
-    handleStartupFile();
-  }, [openDocumentBytes]);
+    initWindow();
+  }, [openDocumentBytes, applyMergedDocs]);
+
+  // Listen for merge-windows event when Max View window is already open
+  useEffect(() => {
+    let unlisten: (() => void) | undefined;
+    listen<PendingMerge>('merge-windows', (event) => {
+      if (event.payload && event.payload.docs?.length > 0) {
+        applyMergedDocs(event.payload);
+      }
+    }).then((u) => { unlisten = u; }).catch(() => {});
+    return () => {
+      if (unlisten) unlisten();
+    };
+  }, [applyMergedDocs]);
+
+  // Sync minimal window reading state back to Rust registry
+  useEffect(() => {
+    if (viewMode !== 'minimal' || !activeTab) return;
+    const timer = setTimeout(() => {
+      invoke('update_window_doc_state', {
+        label: appWindow.label,
+        currentPage: activeTab.currentPage,
+        scale: activeTab.scale,
+        scrollTop: activeTab.scrollTop,
+      }).catch(() => {});
+    }, 250);
+    return () => clearTimeout(timer);
+  }, [viewMode, activeTab?.currentPage, activeTab?.scale, activeTab?.scrollTop]);
+
+  // Merge all open minimal windows into Max View with tabs
+  const handleMergeToMaxView = useCallback(async () => {
+    try {
+      await invoke('merge_windows_to_max_view', {
+        activeLabel: appWindow.label,
+        currentPage: activeTab?.currentPage ?? 1,
+        scale: activeTab?.scale ?? 1.2,
+        scrollTop: activeTab?.scrollTop ?? 0,
+      });
+    } catch (e) {
+      console.error('Failed to merge windows to max view:', e);
+      setViewMode('max');
+    }
+  }, [activeTab]);
+
+  // Toggle Always-on-Top pin in minimal mode
+  const handleTogglePin = useCallback(async () => {
+    try {
+      const next = !isPinned;
+      await appWindow.setAlwaysOnTop(next);
+      setIsPinned(next);
+    } catch (e) {
+      console.warn('Failed to toggle always-on-top:', e);
+    }
+  }, [isPinned]);
 
   // Open from native File object
   const openNativeFile = useCallback(async (file: File) => {
     const buffer = await file.arrayBuffer();
+    const bytes = new Uint8Array(buffer);
     const diskPath = (file as any).path || undefined;
-    await openDocumentBytes(file.name, new Uint8Array(buffer), diskPath);
-  }, [openDocumentBytes]);
+    if (viewMode === 'minimal' || tabs.length === 0) {
+      await openInMinimalWindow(file.name, diskPath, bytes);
+    } else {
+      await openDocumentBytes(file.name, bytes, diskPath);
+    }
+  }, [viewMode, tabs.length, openInMinimalWindow, openDocumentBytes]);
 
   // Native window drag-and-drop listener to always capture absolute file paths
   useEffect(() => {
@@ -389,13 +571,18 @@ function App() {
       if (event.payload.type === 'drop') {
         const paths = event.payload.paths;
         if (paths && paths.length > 0) {
-          const filePath = paths[0];
-          const name = filePath.split(/[\\/]/).pop() || 'Document';
-          try {
-            const fileBytes = await invoke<Uint8Array>('read_file_bytes', { path: filePath });
-            await openDocumentBytes(name, fileBytes, filePath);
-          } catch (e) {
-            console.error('Failed to load dropped file:', e);
+          for (const filePath of paths) {
+            const name = filePath.split(/[\\/]/).pop() || 'Document';
+            try {
+              if (viewMode === 'minimal' || tabs.length === 0) {
+                await openInMinimalWindow(name, filePath);
+              } else {
+                const fileBytes = await invoke<Uint8Array>('read_file_bytes', { path: filePath });
+                await openDocumentBytes(name, fileBytes, filePath);
+              }
+            } catch (e) {
+              console.error('Failed to load dropped file:', e);
+            }
           }
         }
       }
@@ -404,21 +591,16 @@ function App() {
     return () => {
       if (unlisten) unlisten();
     };
-  }, [openDocumentBytes]);
+  }, [viewMode, tabs.length, openInMinimalWindow, openDocumentBytes]);
 
-  // Open from Recent Files
+  // Open from Recent Files -> always opens in its own minimal window
   const handleSelectRecent = useCallback(async (item: RecentFileItem) => {
     if (item.path && !item.path.startsWith('blob:')) {
-      try {
-        const fileBytes = await invoke<Uint8Array>('read_file_bytes', { path: item.path });
-        await openDocumentBytes(item.name, fileBytes, item.path, item.lastPage, item.lastScrollTop);
-        return;
-      } catch (e) {
-        console.warn('Could not open file from path, prompting selection:', e);
-      }
+      await openInMinimalWindow(item.name, item.path, undefined, item.lastPage, item.lastScrollTop);
+      return;
     }
     fileInputRef.current?.click();
-  }, [openDocumentBytes]);
+  }, [openInMinimalWindow]);
 
   // Drag and drop handlers
   const handleDragOver = (e: React.DragEvent) => {
@@ -443,7 +625,12 @@ function App() {
     if (file) {
       const diskPath = (file as any).path || undefined;
       file.arrayBuffer().then(buf => {
-        openDocumentBytes(file.name, new Uint8Array(buf), diskPath);
+        const bytes = new Uint8Array(buf);
+        if (viewMode === 'minimal' || tabs.length === 0) {
+          openInMinimalWindow(file.name, diskPath, bytes);
+        } else {
+          openDocumentBytes(file.name, bytes, diskPath);
+        }
       });
     }
   };
@@ -1025,77 +1212,104 @@ function App() {
       onDragOver={handleDragOver}
       onDragLeave={handleDragLeave}
     >
-      {/* 1. WinUI 3 Fluent TitleBar */}
-      <TitleBar
-        tabs={tabs}
-        activeTabId={activeTabId}
-        onSelectTab={setActiveTab}
-        onCloseTab={closeTab}
-        onOpenFileClick={() => fileInputRef.current?.click()}
-        searchQuery={searchQuery}
-        onSearchChange={(q) => {
-          setSearchQuery(q);
-          if (q.trim()) setIsSearchOpen(true);
-        }}
-        onSearchFocus={() => setIsSearchOpen(true)}
-        darkMode={darkMode}
-        onToggleDarkMode={() => setDarkMode(d => !d)}
-      />
-
-      {/* 2. Command Ribbon (when active document is open) */}
-      {activeTab && (
-        <CommandRibbon
-          format={currentFormat}
+      {/* 1. TitleBar: Minimal Reader Bar vs Full WinUI TitleBar + Ribbon */}
+      {viewMode === 'minimal' && activeTab ? (
+        <MinimalTitleBar
+          fileName={activeTab.name}
           currentPage={currentPage}
           numPages={numPages}
-          onPageChange={handlePageChange}
+          showSidebar={drawerTab !== 'none'}
+          onToggleSidebar={() => setTabDrawer(activeTab.id, drawerTab === 'none' ? 'pages' : 'none')}
+          isPinned={isPinned}
+          onTogglePin={handleTogglePin}
+          onOpenFileClick={() => fileInputRef.current?.click()}
+          onMergeToMaxView={handleMergeToMaxView}
+          onOpenSearch={() => setIsSearchOpen(true)}
           scale={scale}
           onZoomIn={() => setTabScale(activeTab.id, Math.min(5.0, scale + 0.15))}
           onZoomOut={() => setTabScale(activeTab.id, Math.max(0.2, scale - 0.15))}
           onResetZoom={() => setTabScale(activeTab.id, 1.0)}
-          onFitWidth={() => setTabScale(activeTab.id, 1.2)}
-          isContinuous={isContinuous}
-          onToggleContinuous={() => updateActiveTab({ isContinuous: !isContinuous })}
-          isDual={isDual}
-          onToggleDual={() => updateActiveTab({ isDual: !isDual })}
-          rotation={rotation}
-          onRotate={() => setTabRotation(activeTab.id, (rotation + 90) % 360)}
-          onOpenFileClick={() => fileInputRef.current?.click()}
-          onPrint={() => window.print()}
-          wordCount={activeTab.metadata?.wordCount}
-          onStartPresentation={() => setIsPresentationMode(true)}
           dimPages={dimPages}
           onToggleDimPages={toggleDimPages}
         />
+      ) : (
+        <>
+          <TitleBar
+            tabs={tabs}
+            activeTabId={activeTabId}
+            onSelectTab={setActiveTab}
+            onCloseTab={closeTab}
+            onOpenFileClick={() => fileInputRef.current?.click()}
+            searchQuery={searchQuery}
+            onSearchChange={(q) => {
+              setSearchQuery(q);
+              if (q.trim()) setIsSearchOpen(true);
+            }}
+            onSearchFocus={() => setIsSearchOpen(true)}
+            darkMode={darkMode}
+            onToggleDarkMode={() => setDarkMode(d => !d)}
+          />
+
+          {activeTab && (
+            <CommandRibbon
+              format={currentFormat}
+              currentPage={currentPage}
+              numPages={numPages}
+              onPageChange={handlePageChange}
+              scale={scale}
+              onZoomIn={() => setTabScale(activeTab.id, Math.min(5.0, scale + 0.15))}
+              onZoomOut={() => setTabScale(activeTab.id, Math.max(0.2, scale - 0.15))}
+              onResetZoom={() => setTabScale(activeTab.id, 1.0)}
+              onFitWidth={() => setTabScale(activeTab.id, 1.2)}
+              isContinuous={isContinuous}
+              onToggleContinuous={() => updateActiveTab({ isContinuous: !isContinuous })}
+              isDual={isDual}
+              onToggleDual={() => updateActiveTab({ isDual: !isDual })}
+              rotation={rotation}
+              onRotate={() => setTabRotation(activeTab.id, (rotation + 90) % 360)}
+              onOpenFileClick={() => fileInputRef.current?.click()}
+              onPrint={() => window.print()}
+              wordCount={activeTab.metadata?.wordCount}
+              onStartPresentation={() => setIsPresentationMode(true)}
+              dimPages={dimPages}
+              onToggleDimPages={toggleDimPages}
+            />
+          )}
+        </>
       )}
 
       {/* 3. Main Workspace Area */}
       <div className="flex flex-1 min-w-0 overflow-hidden relative">
         {activeTab ? (
           <>
-            {/* Left Navigation Rail (48px) */}
-            <NavigationRail
-              activeTab={drawerTab}
-              onTabChange={(tab) => setTabDrawer(activeTab.id, tab)}
-              format={currentFormat}
-              onOpenShortcuts={() => setShowShortcuts(true)}
-            />
+            {/* Left Navigation Rail (48px) - hidden in minimal mode */}
+            {viewMode !== 'minimal' && (
+              <NavigationRail
+                activeTab={drawerTab}
+                onTabChange={(tab) => setTabDrawer(activeTab.id, tab)}
+                format={currentFormat}
+                onOpenShortcuts={() => setShowShortcuts(true)}
+              />
+            )}
 
-            {/* Expandable Navigation Drawer (240px) */}
-            <NavigationDrawer
-              activeTab={drawerTab}
-              onClose={() => setTabDrawer(activeTab.id, 'none')}
-              format={currentFormat}
-              numPages={numPages}
-              currentPage={currentPage}
-              onPageSelect={handlePageChange}
-              outline={activeTab.outline}
-              metadata={activeTab.metadata || undefined}
-              documentUrl={activeTab.effectiveDocumentUrl || activeTab.url}
-              filePath={activeTab.path}
-              bookmarks={activeTab.bookmarks}
-              onToggleBookmark={(pageNum) => toggleTabBookmark(activeTab.id, pageNum)}
-            />
+            {/* Expandable Navigation Drawer */}
+            {(viewMode !== 'minimal' || currentFormat !== 'xlsx') && (
+              <NavigationDrawer
+                activeTab={drawerTab}
+                onClose={() => setTabDrawer(activeTab.id, 'none')}
+                format={currentFormat}
+                numPages={numPages}
+                currentPage={currentPage}
+                onPageSelect={handlePageChange}
+                outline={activeTab.outline}
+                metadata={activeTab.metadata || undefined}
+                documentUrl={activeTab.effectiveDocumentUrl || activeTab.url}
+                filePath={activeTab.path}
+                bookmarks={activeTab.bookmarks}
+                onToggleBookmark={(pageNum) => toggleTabBookmark(activeTab.id, pageNum)}
+                minimalDark={viewMode === 'minimal'}
+              />
+            )}
 
             {/* Document Canvas / Grid Bed (keeps up to 5 recently used tab views mounted) */}
             <div className="flex-1 min-w-0 relative h-full bg-background">
@@ -1192,7 +1406,7 @@ function App() {
                           />
                         )}
 
-                        {tab.effectiveFormat !== 'xlsx' && isTabActive && (
+                        {viewMode !== 'minimal' && tab.effectiveFormat !== 'xlsx' && isTabActive && (
                           <FloatingActionButtons
                             onZoomIn={() => setTabScale(tab.id, Math.min(5.0, tab.scale + 0.15))}
                             onZoomOut={() => setTabScale(tab.id, Math.max(0.2, tab.scale - 0.15))}
@@ -1224,7 +1438,7 @@ function App() {
       </div>
 
       {/* 4. WinUI Status Footer */}
-      {activeTab && (
+      {viewMode !== 'minimal' && activeTab && (
         <StatusFooter
           format={currentFormat}
           currentPage={currentPage}
