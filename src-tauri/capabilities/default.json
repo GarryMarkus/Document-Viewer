@@ -3,7 +3,7 @@
   "identifier": "default",
   "description": "Capability for the main window",
   "windows": [
-    "main"
+    "*"
   ],
   "permissions": [
     "core:default",
@@ -16,6 +16,9 @@
     "core:window:allow-set-fullscreen",
     "core:window:allow-is-maximized",
     "core:window:allow-is-fullscreen",
+    "core:window:allow-set-always-on-top",
+    "core:window:allow-set-focus",
+    "core:window:allow-show",
     "opener:default"
   ]
 }
