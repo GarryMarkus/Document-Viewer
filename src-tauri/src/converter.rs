@@ -108,11 +108,16 @@ pub fn clean_cache(cache_dir: &Path) {
             if let Ok(meta) = entry.metadata() {
                 let mtime = meta.modified().unwrap_or(now);
                 let age = now.duration_since(mtime).unwrap_or_default().as_secs();
+                let name = path.file_name().unwrap_or_default().to_string_lossy();
+
+                if meta.is_dir() && name.starts_with("lo_") && age > 600 {
+                    let _ = fs::remove_dir_all(&path);
+                    continue;
+                }
 
                 // Clean temporary script files or intermediate files older than 10 minutes
                 if let Some(ext) = path.extension() {
                     let ext_str = ext.to_string_lossy().to_lowercase();
-                    let name = path.file_name().unwrap_or_default().to_string_lossy();
                     if (ext_str == "ps1" || name.starts_with("conv_") || name.starts_with("temp_")) && age > 600 {
                         let _ = fs::remove_file(&path);
                         continue;
@@ -149,24 +154,15 @@ pub fn clean_cache(cache_dir: &Path) {
 }
 
 /// Checks if a converted PDF exists in the cache and is non-empty.
-pub fn check_cache(app: &AppHandle, path: Option<String>, filename: String) -> Option<String> {
-    let cache_dir = get_cache_dir(app);
-    let cache_key = if let Some(p) = path {
-        let input_path = Path::new(&p);
-        if !input_path.exists() {
-            return None;
-        }
-        compute_file_cache_key(input_path).ok()?
-    } else {
-        let clean_stem = Path::new(&filename)
-            .file_stem()
-            .unwrap_or_default()
-            .to_string_lossy()
-            .replace(|c: char| !c.is_alphanumeric(), "_");
-        // For byte files without path, return matching cached file if known
-        format!("byte_{}", clean_stem)
-    };
+pub fn check_cache(app: &AppHandle, path: Option<String>, _filename: String) -> Option<String> {
+    let p = path?;
+    let input_path = Path::new(&p);
+    if !input_path.exists() {
+        return None;
+    }
 
+    let cache_dir = get_cache_dir(app);
+    let cache_key = compute_file_cache_key(input_path).ok()?;
     let out_path = cache_dir.join(format!("{}.pdf", cache_key));
     if out_path.exists() && fs::metadata(&out_path).map(|m| m.len() > 0).unwrap_or(false) {
         Some(out_path.to_string_lossy().to_string())
@@ -286,7 +282,7 @@ try {{
 
     let timestamp = SystemTime::now()
         .duration_since(SystemTime::UNIX_EPOCH)
-        .unwrap()
+        .unwrap_or_default()
         .as_millis();
     let script_file = cache_dir.join(format!("conv_{}_{}.ps1", std::process::id(), timestamp));
     fs::write(&script_file, &ps_script).map_err(|e| e.to_string())?;
@@ -326,7 +322,7 @@ try {{
         }
     }
 
-    // Fallback to LibreOffice
+    // Fallback to LibreOffice in an isolated temp subdir to avoid stem collisions
     emit_job_progress(app, tab_id, "Trying LibreOffice fallback", 70);
 
     let soffice_paths = [
@@ -337,11 +333,14 @@ try {{
     ];
 
     let mut lo_success = false;
-    let outdir = cache_dir.to_string_lossy().to_string();
+    let lo_temp_dir = cache_dir.join(format!("lo_{}_{}", std::process::id(), timestamp));
+    let _ = fs::create_dir_all(&lo_temp_dir);
+    let outdir = lo_temp_dir.to_string_lossy().to_string();
     let input_path_str = input_path.to_string_lossy().to_string();
 
     for lo_path in soffice_paths {
         if cancelled.load(Ordering::SeqCst) {
+            let _ = fs::remove_dir_all(&lo_temp_dir);
             return Err("Cancelled".to_string());
         }
 
@@ -360,17 +359,24 @@ try {{
 
         if let Ok(lo_out) = lo_output {
             if lo_out.status.success() {
-                let original_name = input_path.file_stem().unwrap().to_string_lossy();
-                let lo_out_path = cache_dir.join(format!("{}.pdf", original_name));
-
-                if lo_out_path.exists() {
-                    let _ = fs::rename(&lo_out_path, out_path);
-                    lo_success = true;
-                    break;
+                if let Some(stem) = input_path.file_stem() {
+                    let lo_out_path = lo_temp_dir.join(format!("{}.pdf", stem.to_string_lossy()));
+                    if lo_out_path.exists() {
+                        if fs::rename(&lo_out_path, out_path).is_err() {
+                            if fs::copy(&lo_out_path, out_path).is_ok() {
+                                lo_success = true;
+                            }
+                        } else {
+                            lo_success = true;
+                        }
+                        break;
+                    }
                 }
             }
         }
     }
+
+    let _ = fs::remove_dir_all(&lo_temp_dir);
 
     if lo_success
         && out_path.exists()
@@ -382,18 +388,8 @@ try {{
     }
 }
 
-fn perform_office_conversion(
-    app: &AppHandle,
-    cache_dir: &Path,
-    input_path: &Path,
-    out_path: &Path,
-) -> Result<(), String> {
-    let cancelled = std::sync::atomic::AtomicBool::new(false);
-    perform_office_conversion_cancellable(app, "default", cache_dir, input_path, out_path, &cancelled)
-}
-
 /// Runs a conversion job with disk caching and in-flight deduplication.
-fn run_deduplicated_conversion<F>(
+pub fn run_deduplicated_conversion<F>(
     app: &AppHandle,
     cache_key: &str,
     convert_fn: F,
@@ -452,48 +448,6 @@ where
     }
 
     conversion_res
-}
-
-pub fn convert_office_to_pdf_task(app: AppHandle, path: String) -> Result<String, String> {
-    let input_path = PathBuf::from(&path);
-    if !input_path.exists() {
-        return Err(format!("Input file does not exist: {}", path));
-    }
-
-    let cache_key = compute_file_cache_key(&input_path)?;
-    let app_clone = app.clone();
-    let input_clone = input_path.clone();
-
-    run_deduplicated_conversion(&app, &cache_key, move |cache_dir, out_path| {
-        perform_office_conversion(&app_clone, cache_dir, &input_clone, out_path)
-    })
-}
-
-pub fn convert_office_bytes_to_pdf_task(
-    app: AppHandle,
-    bytes: Vec<u8>,
-    filename: String,
-) -> Result<String, String> {
-    let cache_key = compute_bytes_cache_key(&bytes, &filename);
-    let app_clone = app.clone();
-
-    let cache_key_for_closure = cache_key.clone();
-
-    run_deduplicated_conversion(&app, &cache_key, move |cache_dir, out_path| {
-        let ext = Path::new(&filename)
-            .extension()
-            .unwrap_or_default()
-            .to_string_lossy()
-            .to_lowercase();
-        let temp_in_path = cache_dir.join(format!("{}.{}", cache_key_for_closure, ext));
-
-        fs::write(&temp_in_path, bytes).map_err(|e| e.to_string())?;
-
-        let result = perform_office_conversion(&app_clone, cache_dir, &temp_in_path, out_path);
-
-        let _ = fs::remove_file(&temp_in_path);
-        result
-    })
 }
 
 #[cfg(test)]

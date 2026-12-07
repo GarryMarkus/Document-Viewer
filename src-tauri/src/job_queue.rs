@@ -141,56 +141,57 @@ fn execute_job(app: AppHandle, job: JobItem, cache_key: String) {
 
     emit_job_progress(&app, &job.tab_id, "Opening file", 20);
 
-    let cache_dir = converter::get_cache_dir(&app);
-    let out_path = cache_dir.join(format!("{}.pdf", cache_key));
+    let app_for_conv = app.clone();
+    let tab_id_for_conv = job.tab_id.clone();
+    let job_path = job.path.clone();
+    let job_bytes = job.bytes.clone();
+    let job_filename = job.filename.clone();
+    let cancelled_ref = job.cancelled.clone();
+    let cache_key_for_conv = cache_key.clone();
 
-    converter::clean_cache(&cache_dir);
+    let result = converter::run_deduplicated_conversion(&app, &cache_key, move |cache_dir, out_path| {
+        if let Some(ref p) = job_path {
+            let input_path = PathBuf::from(p);
+            converter::perform_office_conversion_cancellable(
+                &app_for_conv,
+                &tab_id_for_conv,
+                cache_dir,
+                &input_path,
+                out_path,
+                &cancelled_ref,
+            )
+        } else if let Some(ref b) = job_bytes {
+            let ext = Path::new(&job_filename)
+                .extension()
+                .unwrap_or_default()
+                .to_string_lossy()
+                .to_lowercase();
+            let temp_in_path = cache_dir.join(format!("temp_{}_{}.{}", cache_key_for_conv, std::process::id(), ext));
+            std::fs::write(&temp_in_path, b).map_err(|e| e.to_string())?;
 
-    let result = if let Some(ref p) = job.path {
-        let input_path = PathBuf::from(p);
-        converter::perform_office_conversion_cancellable(
-            &app,
-            &job.tab_id,
-            &cache_dir,
-            &input_path,
-            &out_path,
-            &job.cancelled,
-        )
-    } else if let Some(ref b) = job.bytes {
-        let ext = Path::new(&job.filename)
-            .extension()
-            .unwrap_or_default()
-            .to_string_lossy()
-            .to_lowercase();
-        let temp_in_path = cache_dir.join(format!("{}.{}", cache_key, ext));
-        let write_res = std::fs::write(&temp_in_path, b);
-
-        if let Err(e) = write_res {
-            Err(e.to_string())
-        } else {
             let res = converter::perform_office_conversion_cancellable(
-                &app,
-                &job.tab_id,
-                &cache_dir,
+                &app_for_conv,
+                &tab_id_for_conv,
+                cache_dir,
                 &temp_in_path,
-                &out_path,
-                &job.cancelled,
+                out_path,
+                &cancelled_ref,
             );
             let _ = std::fs::remove_file(&temp_in_path);
             res
+        } else {
+            Err("No path or bytes provided".to_string())
         }
-    } else {
-        Err("No path or bytes provided".to_string())
-    };
+    });
 
     if job.cancelled.load(Ordering::SeqCst) {
         let _ = job.sender.send(Err("Cancelled".to_string()));
     } else {
         match result {
-            Ok(_) => {
+            Ok(out_path_str) => {
                 emit_job_progress(&app, &job.tab_id, "Preparing pages", 90);
                 emit_job_progress(&app, &job.tab_id, "Ready", 100);
-                let _ = job.sender.send(Ok(out_path.to_string_lossy().to_string()));
+                let _ = job.sender.send(Ok(out_path_str));
             }
             Err(err) => {
                 let _ = job.sender.send(Err(err));

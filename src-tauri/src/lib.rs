@@ -57,20 +57,6 @@ fn cancel_conversion_job(tab_id: String) {
     job_queue::cancel_job(&tab_id);
 }
 
-#[tauri::command]
-async fn convert_office_to_pdf(app: tauri::AppHandle, path: String) -> Result<String, String> {
-    tauri::async_runtime::spawn_blocking(move || {
-        converter::convert_office_to_pdf_task(app, path)
-    }).await.unwrap_or_else(|e| Err(e.to_string()))
-}
-
-#[tauri::command]
-async fn convert_office_bytes_to_pdf(app: tauri::AppHandle, bytes: Vec<u8>, filename: String) -> Result<String, String> {
-    tauri::async_runtime::spawn_blocking(move || {
-        converter::convert_office_bytes_to_pdf_task(app, bytes, filename)
-    }).await.unwrap_or_else(|e| Err(e.to_string()))
-}
-
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -101,8 +87,6 @@ pub fn run() {
             check_office_cache,
             convert_document_job,
             cancel_conversion_job,
-            convert_office_to_pdf,
-            convert_office_bytes_to_pdf,
             window_manager::open_minimal_window,
             window_manager::register_minimal_window,
             window_manager::update_window_doc_state,
