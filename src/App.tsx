@@ -572,7 +572,16 @@ function App() {
   useEffect(() => {
     let unlisten: (() => void) | undefined;
     appWindow.onDragDropEvent(async (event) => {
+      if (event.payload.type === 'enter' || event.payload.type === 'over') {
+        setIsDragging(true);
+        return;
+      }
+      if (event.payload.type === 'leave') {
+        setIsDragging(false);
+        return;
+      }
       if (event.payload.type === 'drop') {
+        setIsDragging(false);
         const paths = event.payload.paths;
         if (paths && paths.length > 0) {
           for (const filePath of paths) {
@@ -606,7 +615,7 @@ function App() {
     fileInputRef.current?.click();
   }, [openInMinimalWindow]);
 
-  // Drag and drop handlers
+  // Drag and drop handlers (DOM fallback for non-Tauri browser dev; Tauri uses onDragDropEvent)
   const handleDragOver = (e: React.DragEvent) => {
     e.preventDefault();
     e.stopPropagation();
@@ -625,6 +634,8 @@ function App() {
     e.preventDefault();
     e.stopPropagation();
     setIsDragging(false);
+    const isTauriRuntime = typeof (window as any).__TAURI_INTERNALS__?.transformCallback === 'function';
+    if (isTauriRuntime) return;
     const file = e.dataTransfer.files?.[0];
     if (file) {
       const diskPath = (file as any).path || undefined;
@@ -748,6 +759,9 @@ function App() {
   const stateRef = useRef({
     isContinuous,
     isDual,
+    rotation,
+    drawerTab,
+    isPresentationMode,
     currentPage,
     numPages,
     activeTabId,
@@ -757,6 +771,7 @@ function App() {
     showGoToPageModal,
     handleNextSearch,
     handlePrevSearch,
+    handlePageChange,
     tabs,
     scale,
     activeTab,
@@ -765,6 +780,9 @@ function App() {
     stateRef.current = {
       isContinuous,
       isDual,
+      rotation,
+      drawerTab,
+      isPresentationMode,
       currentPage,
       numPages,
       activeTabId,
@@ -774,26 +792,12 @@ function App() {
       showGoToPageModal,
       handleNextSearch,
       handlePrevSearch,
+      handlePageChange,
       tabs,
       scale,
       activeTab,
     };
-  }, [
-    isContinuous,
-    isDual,
-    currentPage,
-    numPages,
-    activeTabId,
-    currentFormat,
-    isSearchOpen,
-    showShortcuts,
-    showGoToPageModal,
-    handleNextSearch,
-    handlePrevSearch,
-    tabs,
-    scale,
-    activeTab,
-  ]);
+  });
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -895,11 +899,11 @@ function App() {
           setShowGoToPageModal(false);
           return;
         }
-        if (isPresentationMode) {
+        if (stateRef.current.isPresentationMode) {
           setIsPresentationMode(false);
           return;
         }
-        if (stateRef.current.activeTabId && drawerTab !== 'none') {
+        if (stateRef.current.activeTabId && stateRef.current.drawerTab !== 'none') {
           setTabDrawer(stateRef.current.activeTabId, 'none');
           return;
         }
@@ -922,7 +926,7 @@ function App() {
       if (e.ctrlKey && !e.shiftKey && e.key.toLowerCase() === 'b') {
         e.preventDefault();
         if (stateRef.current.activeTabId) {
-          setTabDrawer(stateRef.current.activeTabId, drawerTab === 'none' ? 'pages' : 'none');
+          setTabDrawer(stateRef.current.activeTabId, stateRef.current.drawerTab === 'none' ? 'pages' : 'none');
         }
         return;
       }
@@ -961,14 +965,14 @@ function App() {
       if (isZoomIn) {
         e.preventDefault();
         if (stateRef.current.activeTabId) {
-          setTabScale(stateRef.current.activeTabId, Math.min(5.0, scale + 0.15));
+          setTabScale(stateRef.current.activeTabId, Math.min(5.0, stateRef.current.scale + 0.15));
         }
         return;
       }
       if (isZoomOut) {
         e.preventDefault();
         if (stateRef.current.activeTabId) {
-          setTabScale(stateRef.current.activeTabId, Math.max(0.2, scale - 0.15));
+          setTabScale(stateRef.current.activeTabId, Math.max(0.2, stateRef.current.scale - 0.15));
         }
         return;
       }
@@ -989,33 +993,33 @@ function App() {
       if (e.key === 'F9') {
         e.preventDefault();
         if (stateRef.current.activeTabId) {
-          setTabDrawer(stateRef.current.activeTabId, drawerTab === 'none' ? 'pages' : 'none');
+          setTabDrawer(stateRef.current.activeTabId, stateRef.current.drawerTab === 'none' ? 'pages' : 'none');
         }
         return;
       }
       if (!isTyping && (e.key === 'c' || e.key === 'C')) {
         if (stateRef.current.activeTabId) {
-          updateActiveTab({ isContinuous: !isContinuous });
+          updateActiveTab({ isContinuous: !stateRef.current.isContinuous });
         }
         return;
       }
       if (!isTyping && (e.key === 'd' || e.key === 'D')) {
         if (stateRef.current.activeTabId) {
-          updateActiveTab({ isDual: !isDual });
+          updateActiveTab({ isDual: !stateRef.current.isDual });
         }
         return;
       }
       if (e.ctrlKey && e.key === 'ArrowRight') {
         e.preventDefault();
         if (stateRef.current.activeTabId) {
-          setTabRotation(stateRef.current.activeTabId, (rotation + 90) % 360);
+          setTabRotation(stateRef.current.activeTabId, (stateRef.current.rotation + 90) % 360);
         }
         return;
       }
       if (e.ctrlKey && e.key === 'ArrowLeft') {
         e.preventDefault();
         if (stateRef.current.activeTabId) {
-          setTabRotation(stateRef.current.activeTabId, (rotation + 270) % 360);
+          setTabRotation(stateRef.current.activeTabId, (stateRef.current.rotation + 270) % 360);
         }
         return;
       }
@@ -1026,7 +1030,7 @@ function App() {
       // Ctrl + Home: Jump to page 1 in all modes
       if (e.ctrlKey && e.key === 'Home') {
         e.preventDefault();
-        handlePageChange(1);
+        st.handlePageChange(1);
         const viewport = document.querySelector('.virtual-scroll-viewport');
         if (viewport) viewport.scrollTo({ top: 0, behavior: 'smooth' });
         return;
@@ -1036,7 +1040,7 @@ function App() {
       if (e.ctrlKey && e.key === 'End') {
         e.preventDefault();
         if (st.numPages > 0) {
-          handlePageChange(st.numPages);
+          st.handlePageChange(st.numPages);
         }
         const viewport = document.querySelector('.virtual-scroll-viewport');
         if (viewport) viewport.scrollTo({ top: viewport.scrollHeight, behavior: 'smooth' });
@@ -1048,14 +1052,14 @@ function App() {
         e.preventDefault();
         if (e.shiftKey) {
           if (!st.isContinuous && st.numPages > 0) {
-            handlePageChange(Math.max(st.currentPage - 1, 1));
+            st.handlePageChange(Math.max(st.currentPage - 1, 1));
           } else {
             const viewport = document.querySelector('.virtual-scroll-viewport');
             if (viewport) viewport.scrollBy({ top: -viewport.clientHeight * 0.85, behavior: 'smooth' });
           }
         } else {
           if (!st.isContinuous && st.numPages > 0) {
-            handlePageChange(Math.min(st.currentPage + 1, st.numPages));
+            st.handlePageChange(Math.min(st.currentPage + 1, st.numPages));
           } else {
             const viewport = document.querySelector('.virtual-scroll-viewport');
             if (viewport) viewport.scrollBy({ top: viewport.clientHeight * 0.85, behavior: 'smooth' });
@@ -1071,7 +1075,7 @@ function App() {
         if (!st.isContinuous && st.numPages > 0) {
           const step = st.isDual ? 2 : 1;
           const target = isUp ? Math.max(st.currentPage - step, 1) : Math.min(st.currentPage + step, st.numPages);
-          handlePageChange(target);
+          st.handlePageChange(target);
         } else {
           const viewport = document.querySelector('.virtual-scroll-viewport');
           if (viewport) {
@@ -1086,12 +1090,12 @@ function App() {
         e.preventDefault();
         const isHome = e.key === 'Home';
         if (isHome) {
-          handlePageChange(1);
+          st.handlePageChange(1);
           const viewport = document.querySelector('.virtual-scroll-viewport');
           if (viewport) viewport.scrollTo({ top: 0, behavior: 'smooth' });
         } else {
           if (st.numPages > 0) {
-            handlePageChange(st.numPages);
+            st.handlePageChange(st.numPages);
           }
           const viewport = document.querySelector('.virtual-scroll-viewport');
           if (viewport) viewport.scrollTo({ top: viewport.scrollHeight, behavior: 'smooth' });
@@ -1105,13 +1109,13 @@ function App() {
           e.preventDefault();
           const step = st.isDual ? 2 : 1;
           const next = Math.min(st.currentPage + step, st.numPages);
-          handlePageChange(next);
+          st.handlePageChange(next);
         }
         if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') {
           e.preventDefault();
           const step = st.isDual ? 2 : 1;
           const prev = Math.max(st.currentPage - step, 1);
-          handlePageChange(prev);
+          st.handlePageChange(prev);
         }
       }
     };
@@ -1177,36 +1181,34 @@ function App() {
         e.preventDefault();
         const st = stateRef.current;
         if (st.currentPage > 1) {
-          handlePageChange(st.currentPage - 1);
+          st.handlePageChange(st.currentPage - 1);
         }
       } else if (e.button === 4) {
         e.preventDefault();
         const st = stateRef.current;
         if (st.currentPage < st.numPages) {
-          handlePageChange(st.currentPage + 1);
+          st.handlePageChange(st.currentPage + 1);
         }
       }
     };
+
+    const handleGestureStart = (e: Event) => e.preventDefault();
 
     window.addEventListener('keydown', handleKeyDown);
     window.addEventListener('wheel', handleWheel, { passive: false, capture: true });
     window.addEventListener('mouseup', handleMouseNav);
     window.addEventListener('auxclick', handleMouseNav);
-    window.addEventListener('gesturestart', (e) => e.preventDefault(), { passive: false });
+    window.addEventListener('gesturestart', handleGestureStart, { passive: false });
     window.addEventListener('gesturechange', handleGesture, { passive: false });
     return () => {
       window.removeEventListener('keydown', handleKeyDown);
       window.removeEventListener('wheel', handleWheel, true);
       window.removeEventListener('mouseup', handleMouseNav);
       window.removeEventListener('auxclick', handleMouseNav);
+      window.removeEventListener('gesturestart', handleGestureStart);
       window.removeEventListener('gesturechange', handleGesture);
     };
   }, [
-    isContinuous,
-    isDual,
-    rotation,
-    drawerTab,
-    activeTab,
     updateActiveTab,
     setTabScale,
     setTabRotation,

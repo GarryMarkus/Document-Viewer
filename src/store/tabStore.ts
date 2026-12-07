@@ -67,23 +67,24 @@ function notify() {
   listeners.forEach((l) => l());
 }
 
-function pruneInactiveTabs(tabs: TabState[], activeId?: string) {
-  if (tabs.length <= MAX_ALIVE_TABS) return;
+function pruneInactiveTabs(tabs: TabState[], activeId?: string): TabState[] {
+  if (tabs.length <= MAX_ALIVE_TABS) return tabs;
 
   const sorted = [...tabs].sort((a, b) => b.lastActiveTime - a.lastActiveTime);
   const aliveIds = new Set(sorted.slice(0, MAX_ALIVE_TABS).map((t) => t.id));
   if (activeId) aliveIds.add(activeId);
 
-  for (const t of tabs) {
+  return tabs.map((t) => {
     if (!aliveIds.has(t.id) && t.renderer) {
       try {
         t.renderer.destroy();
       } catch (e) {
         console.warn('Error destroying pruned renderer:', e);
       }
-      t.renderer = null;
+      return { ...t, renderer: null, status: 'idle' };
     }
-  }
+    return t;
+  });
 }
 
 export const tabStore = {
@@ -155,8 +156,7 @@ export const tabStore = {
       lastActiveTime: Date.now(),
     };
 
-    const nextTabs = [...state.tabs, newTab];
-    pruneInactiveTabs(nextTabs, init.id);
+    const nextTabs = pruneInactiveTabs([...state.tabs, newTab], init.id);
     state = {
       tabs: nextTabs,
       activeTabId: init.id,
@@ -207,10 +207,16 @@ export const tabStore = {
 
   setActiveTab(id: string) {
     if (state.activeTabId === id) return;
-    const nextTabs = state.tabs.map((t) =>
-      t.id === id ? { ...t, lastActiveTime: Date.now() } : t
-    );
-    pruneInactiveTabs(nextTabs, id);
+    const updatedTabs = state.tabs.map((t) => {
+      if (t.id !== id) return t;
+      const needsReload = t.renderer === null && t.status === 'idle';
+      return {
+        ...t,
+        lastActiveTime: Date.now(),
+        status: needsReload ? 'loading' as TabStatus : t.status,
+      };
+    });
+    const nextTabs = pruneInactiveTabs(updatedTabs, id);
     state = {
       tabs: nextTabs,
       activeTabId: id,
