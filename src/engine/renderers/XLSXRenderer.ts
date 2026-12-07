@@ -71,14 +71,28 @@ export class XLSXRenderer implements DocumentRenderer {
         }
       }
 
-      // Default column widths and row heights
-      const colWidths = new Array(colCount).fill(110);
-      const rowHeights = new Array(rowCount).fill(26);
+      const paddedColCount = Math.max(colCount, 26);
+      const paddedRowCount = Math.max(rowCount, 100);
+      const sheetCols = worksheet['!cols'] || [];
+      const sheetRows = worksheet['!rows'] || [];
+
+      const colWidths = Array.from({ length: paddedColCount }, (_, c) => {
+        const colMeta = sheetCols[c];
+        if (colMeta?.wpx) return Math.min(Math.max(colMeta.wpx, 50), 420);
+        if (colMeta?.wch) return Math.min(Math.max(Math.round(colMeta.wch * 8 + 14), 50), 420);
+        return 110;
+      });
+      const rowHeights = Array.from({ length: paddedRowCount }, (_, r) => {
+        const rowMeta = sheetRows[r];
+        if (rowMeta?.hpx) return Math.min(Math.max(rowMeta.hpx, 20), 140);
+        if (rowMeta?.hpt) return Math.min(Math.max(Math.round(rowMeta.hpt * 1.333), 20), 140);
+        return 26;
+      });
 
       this.sheets.set(name, {
         name,
-        rowCount: Math.max(rowCount, 100),
-        colCount: Math.max(colCount, 26),
+        rowCount: paddedRowCount,
+        colCount: paddedColCount,
         data: cellMap,
         colWidths,
         rowHeights,

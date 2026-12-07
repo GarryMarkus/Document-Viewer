@@ -319,7 +319,7 @@ export default function XlsxGridView({
         if (cell) {
           ctx.fillStyle = darkMode ? '#DCE0E5' : '#1A1A1A';
           const text = cell.formatted || String(cell.value ?? '');
-          const isNumber = typeof cell.value === 'number' || (!isNaN(Number(cell.value)) && !cell.value.toString().startsWith('$') === false);
+          const isNumber = typeof cell.value === 'number' || cell.type === 'n';
 
           ctx.save();
           ctx.beginPath();
@@ -398,7 +398,7 @@ export default function XlsxGridView({
     ctx.fillStyle = darkMode ? '#A8AEBC' : '#6B7280';
     ctx.textAlign = 'center';
     ctx.fillText('#', rowHeaderWidth / 2, headerHeight / 2 + 4);
-  }, [darkMode, scale, sheet, colOffsets, rowHeight, headerHeight, rowHeaderWidth, selectedCell]);
+  }, [darkMode, scale, sheet, colOffsets, rowHeight, headerHeight, rowHeaderWidth, selectedCell, searchQuery, matchCase, activeMatchCell, renderer, activeSheetName]);
 
   // Re-render when scroll or geometry changes
   useEffect(() => {
@@ -445,6 +445,45 @@ export default function XlsxGridView({
 
     if (r >= 0 && c >= 0) {
       setSelectedCell({ r, c });
+      container.focus({ preventScroll: true });
+    }
+  };
+
+  // Keyboard navigation and Ctrl+C cell copy inside spreadsheet grid
+  const handleGridKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    if (!sheet) return;
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'c') {
+      const cell = sheet.data.get(`${selectedCell.r},${selectedCell.c}`);
+      const copyText = cell ? (cell.formatted || String(cell.value ?? '')) : '';
+      if (copyText && navigator.clipboard) {
+        navigator.clipboard.writeText(copyText).catch(() => {});
+      }
+      return;
+    }
+
+    let nextR = selectedCell.r;
+    let nextC = selectedCell.c;
+    if (e.key === 'ArrowDown' || e.key === 'Enter') nextR = Math.min(sheet.rowCount - 1, nextR + 1);
+    else if (e.key === 'ArrowUp') nextR = Math.max(0, nextR - 1);
+    else if (e.key === 'ArrowRight' || (e.key === 'Tab' && !e.shiftKey)) nextC = Math.min(sheet.colCount - 1, nextC + 1);
+    else if (e.key === 'ArrowLeft' || (e.key === 'Tab' && e.shiftKey)) nextC = Math.max(0, nextC - 1);
+    else return;
+
+    e.preventDefault();
+    e.stopPropagation();
+    setSelectedCell({ r: nextR, c: nextC });
+
+    const el = containerRef.current;
+    if (el) {
+      const cellTop = nextR * rowHeight;
+      const cellBottom = cellTop + rowHeight + headerHeight;
+      if (cellTop < el.scrollTop) el.scrollTop = cellTop;
+      else if (cellBottom > el.scrollTop + el.clientHeight) el.scrollTop = cellBottom - el.clientHeight;
+
+      const cellLeft = (colOffsets[nextC] || rowHeaderWidth) - rowHeaderWidth;
+      const cellRight = colOffsets[nextC + 1] || cellLeft + 110;
+      if (cellLeft < el.scrollLeft) el.scrollLeft = cellLeft;
+      else if (cellRight > el.scrollLeft + el.clientWidth) el.scrollLeft = cellRight - el.clientWidth;
     }
   };
 
@@ -471,7 +510,9 @@ export default function XlsxGridView({
       {/* 2. Virtual Scroll Canvas Grid Area */}
       <div
         ref={containerRef}
-        className="flex-1 w-full overflow-auto relative virtual-scroll-viewport"
+        tabIndex={0}
+        onKeyDown={handleGridKeyDown}
+        className="flex-1 w-full overflow-auto relative virtual-scroll-viewport focus:outline-none"
         style={{ scrollBehavior: 'auto' }}
       >
         <div style={{ width: `${totalWidth}px`, height: `${totalHeight}px`, position: 'relative' }}>
