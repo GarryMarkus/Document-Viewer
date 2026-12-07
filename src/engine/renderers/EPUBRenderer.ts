@@ -1,6 +1,79 @@
 import JSZip from 'jszip';
 import { DocumentRenderer, DocumentPageSize, PageRenderOptions, SearchOptions, SearchResult } from '../types';
 import { DocumentOutlineItem, DocumentMetadata } from '../../types/document';
+import { getPageDomTransform } from '../domTransform';
+
+const EPUB_CONTENT_STYLES = `
+  .epub-page-content {
+    box-sizing: border-box;
+    padding: 48px 56px;
+    background-color: var(--surface-bright, #FFFFFF);
+    color: var(--on-surface, #1A1A1A);
+    font-family: 'Geist', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    font-size: 16px;
+    line-height: 1.68;
+    word-break: break-word;
+  }
+  .dark .epub-page-content {
+    background-color: #2F343E !important;
+    color: #D1D5DB !important;
+  }
+  .epub-page-content h1, .epub-page-content h2, .epub-page-content h3 {
+    font-weight: 700;
+    color: inherit;
+    margin-top: 1.2em;
+    margin-bottom: 0.6em;
+    line-height: 1.25;
+  }
+  .epub-page-content p {
+    margin-top: 0;
+    margin-bottom: 1em;
+    text-align: justify;
+  }
+  .epub-page-content img {
+    max-width: 100% !important;
+    height: auto !important;
+    display: block;
+    margin: 16px auto;
+    border-radius: 4px;
+  }
+  .epub-page-content svg {
+    max-width: 100% !important;
+    height: auto !important;
+    max-height: 85vh;
+    display: block;
+    margin: 0 auto;
+  }
+  .epub-page-content svg image {
+    max-width: 100%;
+    height: auto;
+  }
+  .epub-page-content table {
+    max-width: 100%;
+    border-collapse: collapse;
+    margin: 12px 0;
+  }
+  .epub-page-content th, .epub-page-content td {
+    padding: 6px 10px;
+    vertical-align: top;
+  }
+  .epub-page-content table[border]:not([border="0"]) th,
+  .epub-page-content table[border]:not([border="0"]) td,
+  .epub-page-content table.bordered th,
+  .epub-page-content table.bordered td {
+    border: 1px solid var(--outline-variant, #D0D4DC);
+  }
+  .dark .epub-page-content table[border]:not([border="0"]) th,
+  .dark .epub-page-content table[border]:not([border="0"]) td,
+  .dark .epub-page-content table.bordered th,
+  .dark .epub-page-content table.bordered td {
+    border-color: #4B5263 !important;
+  }
+  .epub-page-content a {
+    color: var(--primary, #0078D4);
+    text-decoration: underline;
+  }
+`;
 
 interface SpineChapter {
   index: number;
@@ -26,7 +99,9 @@ export class EPUBRenderer implements DocumentRenderer {
     this.destroy();
     this.isDestroyed = false;
 
-    const buffer = fileData instanceof Uint8Array ? fileData.buffer : fileData;
+    const buffer = fileData instanceof Uint8Array
+      ? fileData.buffer.slice(fileData.byteOffset, fileData.byteOffset + fileData.byteLength)
+      : fileData;
     const zip = await JSZip.loadAsync(buffer);
 
     if (this.isDestroyed) {
@@ -97,10 +172,17 @@ export class EPUBRenderer implements DocumentRenderer {
       }
     }
 
-    // 4. Resolve and cache internal assets (images, stylesheets, fonts) to Blob URLs
+    // 4. Resolve and cache internal assets (pass 1: images/fonts, pass 2: CSS with rewritten url(...))
     const assetUrlMap = new Map<string, string>();
+    const cssManifestItems: Array<{ href: string; mediaType: string }> = [];
+
     for (const [, item] of manifestItems) {
       if (this.isAssetType(item.mediaType, item.href)) {
+        const isCss = item.mediaType === 'text/css' || item.href.toLowerCase().endsWith('.css');
+        if (isCss) {
+          cssManifestItems.push({ href: item.href, mediaType: item.mediaType });
+          continue;
+        }
         const fileInZip = zip.file(item.href);
         if (fileInZip) {
           try {
@@ -113,6 +195,25 @@ export class EPUBRenderer implements DocumentRenderer {
           } catch (e) {
             console.warn(`Failed to create blob for asset ${item.href}:`, e);
           }
+        }
+      }
+    }
+
+    for (const cssItem of cssManifestItems) {
+      const fileInZip = zip.file(cssItem.href);
+      if (fileInZip) {
+        try {
+          const cssText = await fileInZip.async('text');
+          const cssDir = cssItem.href.includes('/')
+            ? cssItem.href.substring(0, cssItem.href.lastIndexOf('/') + 1)
+            : '';
+          const rewrittenCss = this.rewriteCssUrls(cssText, cssDir, assetUrlMap);
+          const blob = new Blob([rewrittenCss], { type: 'text/css' });
+          const blobUrl = URL.createObjectURL(blob);
+          this.createdBlobUrls.add(blobUrl);
+          assetUrlMap.set(cssItem.href, blobUrl);
+        } catch (e) {
+          console.warn(`Failed to create blob for CSS ${cssItem.href}:`, e);
         }
       }
     }
@@ -272,6 +373,20 @@ export class EPUBRenderer implements DocumentRenderer {
       case 'ttf': return 'font/ttf';
       default: return 'application/octet-stream';
     }
+  }
+
+  private rewriteCssUrls(
+    cssText: string,
+    baseDir: string,
+    assetUrlMap: Map<string, string>
+  ): string {
+    return cssText.replace(/url\(\s*["']?([^"')]+)["']?\s*\)/gi, (match, url) => {
+      if (url.startsWith('data:') || url.startsWith('blob:') || url.startsWith('http')) return match;
+      const cleanUrl = url.split('#')[0].split('?')[0];
+      const resolved = this.normalizeZipPath(baseDir + cleanUrl);
+      const blob = assetUrlMap.get(resolved);
+      return blob ? `url("${blob}")` : match;
+    });
   }
 
   private rewriteChapterAssets(
@@ -549,13 +664,8 @@ export class EPUBRenderer implements DocumentRenderer {
 
     for (const chapter of this.chapters) {
       this.offscreenStage.innerHTML = `
-        <style>
-          img, svg { max-width: 100%; height: auto; display: block; margin: 16px auto; }
-          svg { max-height: 85vh; }
-          table { max-width: 100%; border-collapse: collapse; margin: 12px 0; }
-          th, td { padding: 6px 10px; }
-        </style>
-        <div style="box-sizing: border-box; padding: 48px 56px; font-family: 'Geist', 'Inter', -apple-system, sans-serif; font-size: 16px; line-height: 1.65; word-break: break-word;">
+        <style>${EPUB_CONTENT_STYLES}</style>
+        <div class="epub-page-content" style="width: 816px;">
           ${chapter.htmlContent}
         </div>
       `;
@@ -592,7 +702,7 @@ export class EPUBRenderer implements DocumentRenderer {
     canvas.style.display = 'none';
 
     const size = this.getPageSize(pageIndex);
-    const { scale } = options;
+    const { scale, rotation } = options;
 
     let chapterContainer = wrapper.querySelector<HTMLDivElement>('.epub-page-content');
     if (!chapterContainer) {
@@ -607,83 +717,13 @@ export class EPUBRenderer implements DocumentRenderer {
     }
 
     chapterContainer.innerHTML = `
-      <style>
-        .epub-page-content {
-          box-sizing: border-box;
-          padding: 48px 56px;
-          background-color: var(--surface-bright, #FFFFFF);
-          color: var(--on-surface, #1A1A1A);
-          font-family: 'Geist', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-          font-size: 16px;
-          line-height: 1.68;
-          word-break: break-word;
-        }
-        .dark .epub-page-content {
-          background-color: #2F343E !important;
-          color: #D1D5DB !important;
-        }
-        .epub-page-content h1, .epub-page-content h2, .epub-page-content h3 {
-          font-weight: 700;
-          color: inherit;
-          margin-top: 1.2em;
-          margin-bottom: 0.6em;
-          line-height: 1.25;
-        }
-        .epub-page-content p {
-          margin-top: 0;
-          margin-bottom: 1em;
-          text-align: justify;
-        }
-        .epub-page-content img {
-          max-width: 100% !important;
-          height: auto !important;
-          display: block;
-          margin: 16px auto;
-          border-radius: 4px;
-        }
-        .epub-page-content svg {
-          max-width: 100% !important;
-          height: auto !important;
-          max-height: 85vh;
-          display: block;
-          margin: 0 auto;
-        }
-        .epub-page-content svg image {
-          max-width: 100%;
-          height: auto;
-        }
-        .epub-page-content table {
-          max-width: 100%;
-          border-collapse: collapse;
-          margin: 12px 0;
-        }
-        .epub-page-content th, .epub-page-content td {
-          padding: 6px 10px;
-          vertical-align: top;
-        }
-        .epub-page-content table[border]:not([border="0"]) th,
-        .epub-page-content table[border]:not([border="0"]) td,
-        .epub-page-content table.bordered th,
-        .epub-page-content table.bordered td {
-          border: 1px solid var(--outline-variant, #D0D4DC);
-        }
-        .dark .epub-page-content table[border]:not([border="0"]) th,
-        .dark .epub-page-content table[border]:not([border="0"]) td,
-        .dark .epub-page-content table.bordered th,
-        .dark .epub-page-content table.bordered td {
-          border-color: #4B5263 !important;
-        }
-        .epub-page-content a {
-          color: var(--primary, #0078D4);
-          text-decoration: underline;
-        }
-      </style>
+      <style>${EPUB_CONTENT_STYLES}</style>
       ${chapter.htmlContent}
     `;
 
     chapterContainer.style.width = `${size.width}px`;
     chapterContainer.style.minHeight = `${size.height}px`;
-    chapterContainer.style.transform = `scale(${scale})`;
+    chapterContainer.style.transform = getPageDomTransform(size.width, size.height, scale, rotation);
   }
 
   cancelRender(): void {
