@@ -67,6 +67,13 @@ function notify() {
   listeners.forEach((l) => l());
 }
 
+let lastActivityTick = 0;
+function nextActivityTick(): number {
+  const now = Date.now();
+  lastActivityTick = now > lastActivityTick ? now : lastActivityTick + 1;
+  return lastActivityTick;
+}
+
 function pruneInactiveTabs(tabs: TabState[], activeId?: string): TabState[] {
   if (tabs.length <= MAX_ALIVE_TABS) return tabs;
 
@@ -153,7 +160,7 @@ export const tabStore = {
       isDual: false,
       drawerTab: init.format === 'epub' ? 'outline' : 'pages',
       isApproximatePreview: false,
-      lastActiveTime: Date.now(),
+      lastActiveTime: nextActivityTick(),
     };
 
     const nextTabs = pruneInactiveTabs([...state.tabs, newTab], init.id);
@@ -212,7 +219,7 @@ export const tabStore = {
       const needsReload = t.renderer === null && t.status === 'idle';
       return {
         ...t,
-        lastActiveTime: Date.now(),
+        lastActiveTime: nextActivityTick(),
         status: needsReload ? 'loading' as TabStatus : t.status,
       };
     });

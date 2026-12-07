@@ -13,6 +13,7 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc && vite build",
+    "test": "tsc -p tsconfig.test.json && node -e \"require('fs').writeFileSync('.test-dist/package.json', JSON.stringify({type:'commonjs'}))\" && node --test .test-dist/tests/core.test.js",
     "preview": "vite preview",
     "tauri": "tauri",
     "build:portable": "tauri build && node scripts/rename-portable.js",

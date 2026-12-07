@@ -1,0 +1,22 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "noEmit": false,
+    "allowImportingTsExtensions": false,
+    "esModuleInterop": true,
+    "allowSyntheticDefaultImports": true,
+    "module": "CommonJS",
+    "moduleResolution": "node",
+    "outDir": ".test-dist",
+    "rootDir": "."
+  },
+  "include": [
+    "tests/**/*.ts",
+    "tests/**/*.d.ts",
+    "src/utils/htmlSanitizer.ts",
+    "src/utils/recentFiles.ts",
+    "src/engine/domTransform.ts",
+    "src/engine/renderers/XLSXRenderer.ts",
+    "src/store/tabStore.ts"
+  ]
+}
