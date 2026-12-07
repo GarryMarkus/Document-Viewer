@@ -10,6 +10,7 @@ interface VirtualScrollContainerProps {
   isDual: boolean;
   currentPage: number;
   goToPage?: number;
+  goToPageSeq?: number;
   onPageChange: (page: number) => void;
   darkMode: boolean;
   searchQuery?: string;
@@ -38,6 +39,7 @@ export default function VirtualScrollContainer({
   isDual,
   currentPage,
   goToPage,
+  goToPageSeq = 0,
   onPageChange,
   darkMode: _darkMode,
   searchQuery = '',
@@ -60,14 +62,16 @@ export default function VirtualScrollContainer({
   const lastScrollTopRef = useRef(initialScrollTop);
   const isScrollingDownRef = useRef(true);
 
-  // Restore scroll position when becoming visible or when initialScrollTop changes
+  // Restore scroll position when container becomes visible (tab switch / initial mount)
+  const wasVisibleRef = useRef(false);
   useEffect(() => {
-    if (isVisible && containerRef.current && initialScrollTop > 0) {
+    if (isVisible && !wasVisibleRef.current && containerRef.current && initialScrollTop > 0) {
       if (Math.abs(containerRef.current.scrollTop - initialScrollTop) > 2) {
         containerRef.current.scrollTop = initialScrollTop;
         setScrollTop(initialScrollTop);
       }
     }
+    wasVisibleRef.current = isVisible;
   }, [isVisible, initialScrollTop]);
 
   // Debounce scale changes for sharp re-renders
@@ -310,18 +314,21 @@ export default function VirtualScrollContainer({
     };
   }, [rows, isContinuous, currentPage, onPageChange]);
 
-  // Jump to page when goToPage changes
+  // Jump to page only when an explicit navigation request (goToPageSeq) occurs
+  const lastHandledSeqRef = useRef(0);
   useEffect(() => {
-    if (!goToPage || !containerRef.current || rows.length === 0) return;
+    if (!goToPage || !goToPageSeq || goToPageSeq === lastHandledSeqRef.current) return;
+    if (!containerRef.current || rows.length === 0) return;
     const targetIdx = goToPage - 1;
     const targetRow = rows.find(r => r.pageIndices.includes(targetIdx));
     if (targetRow) {
+      lastHandledSeqRef.current = goToPageSeq;
       containerRef.current.scrollTo({
         top: Math.max(0, targetRow.top - 20),
         behavior: isContinuous ? 'smooth' : 'instant',
       });
     }
-  }, [goToPage, rows, isContinuous]);
+  }, [goToPage, goToPageSeq, rows, isContinuous]);
 
   // Filter rows if not continuous (single page or single spread)
   const visibleRows = useMemo(() => {

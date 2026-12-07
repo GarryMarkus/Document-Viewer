@@ -86,6 +86,7 @@ function App() {
     updateTab,
     updateActiveTab,
     setTabScroll,
+    setTabCurrentPage,
     setTabPage,
     setTabScale,
     setTabRotation,
@@ -114,6 +115,7 @@ function App() {
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const loadingTabsRef = useRef<Set<string>>(new Set());
+  const scrollSaveTimerRef = useRef<number | null>(null);
 
   // Active Tab Derived Properties
   const currentFormat: DocumentFormat = activeTab?.effectiveFormat || activeTab?.format || 'unknown';
@@ -637,12 +639,20 @@ function App() {
     }
   };
 
-  // Track page change to update position in recents and store
+  // Track passive scroll page change without triggering smooth-scroll jumps
+  const handleScrollPageChange = useCallback((tabId: string, tabPath: string | undefined, scrollTop: number, page: number) => {
+    setTabCurrentPage(tabId, page);
+    if (tabPath) {
+      updateFilePosition(tabPath, page, scrollTop);
+    }
+  }, [setTabCurrentPage]);
+
+  // Explicit page jump (Go To Page, Outline, Search, Page buttons, Shortcuts)
   const handlePageChange = (page: number) => {
     if (!activeTab) return;
     setTabPage(activeTab.id, page);
     if (activeTab.path) {
-      updateFilePosition(activeTab.path, page);
+      updateFilePosition(activeTab.path, page, activeTab.scrollTop);
     }
   };
 
@@ -1395,9 +1405,22 @@ function App() {
                             isDual={tab.isDual}
                             currentPage={tab.currentPage}
                             goToPage={tab.goToPage}
+                            goToPageSeq={tab.goToPageSeq}
                             initialScrollTop={tab.scrollTop}
-                            onScrollPositionChange={(top) => setTabScroll(tab.id, top)}
-                            onPageChange={(page) => handlePageChange(page)}
+                            onScrollPositionChange={(top) => {
+                              setTabScroll(tab.id, top);
+                              if (tab.path) {
+                                if (scrollSaveTimerRef.current) {
+                                  window.clearTimeout(scrollSaveTimerRef.current);
+                                }
+                                const targetPath = tab.path;
+                                const targetPage = tab.currentPage;
+                                scrollSaveTimerRef.current = window.setTimeout(() => {
+                                  updateFilePosition(targetPath, targetPage, top);
+                                }, 300);
+                              }
+                            }}
+                            onPageChange={(page) => handleScrollPageChange(tab.id, tab.path, tab.scrollTop, page)}
                             onScaleChange={(s) => setTabScale(tab.id, s)}
                             darkMode={darkMode}
                             isVisible={isTabActive}

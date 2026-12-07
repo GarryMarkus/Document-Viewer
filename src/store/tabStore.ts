@@ -38,6 +38,7 @@ export interface TabState {
   rotation: number;
   currentPage: number;
   goToPage?: number;
+  goToPageSeq: number;
   scrollTop: number;
   scrollLeft: number;
   isContinuous: boolean;
@@ -143,7 +144,8 @@ export const tabStore = {
       scale: 1.2,
       rotation: 0,
       currentPage: init.lastPage || 1,
-      goToPage: init.lastPage || 1,
+      goToPage: init.lastPage && init.lastPage > 1 && !init.lastScrollTop ? init.lastPage : undefined,
+      goToPageSeq: init.lastPage && init.lastPage > 1 && !init.lastScrollTop ? 1 : 0,
       scrollTop: init.lastScrollTop || 0,
       scrollLeft: 0,
       isContinuous: true,
@@ -237,11 +239,23 @@ export const tabStore = {
     }
   },
 
+  setTabCurrentPage(id: string, page: number) {
+    state = {
+      ...state,
+      tabs: state.tabs.map((t) =>
+        t.id === id ? { ...t, currentPage: page } : t
+      ),
+    };
+    notify();
+  },
+
   setTabPage(id: string, page: number) {
     state = {
       ...state,
       tabs: state.tabs.map((t) =>
-        t.id === id ? { ...t, currentPage: page, goToPage: page } : t
+        t.id === id
+          ? { ...t, currentPage: page, goToPage: page, goToPageSeq: t.goToPageSeq + 1 }
+          : t
       ),
     };
     notify();
@@ -309,6 +323,7 @@ export function useTabStore() {
     updateTab: tabStore.updateTab.bind(tabStore),
     updateActiveTab: tabStore.updateActiveTab.bind(tabStore),
     setTabScroll: tabStore.setTabScroll.bind(tabStore),
+    setTabCurrentPage: tabStore.setTabCurrentPage.bind(tabStore),
     setTabPage: tabStore.setTabPage.bind(tabStore),
     setTabScale: tabStore.setTabScale.bind(tabStore),
     setTabRotation: tabStore.setTabRotation.bind(tabStore),
