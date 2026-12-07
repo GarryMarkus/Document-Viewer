@@ -175,6 +175,27 @@ export class PDFRenderer implements DocumentRenderer {
     }
   }
 
+  /**
+   * Renders a lightweight JPEG data URL thumbnail reusing the already-open PDFDocumentProxy.
+   */
+  async renderThumbnail(pageNum: number, scale = 0.25): Promise<string | null> {
+    if (!this.pdfDoc || this.isDestroyed) return null;
+    try {
+      const page = await this.getPageProxy(pageNum);
+      if (this.isDestroyed) return null;
+      const viewport = page.getViewport({ scale });
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.max(1, Math.floor(viewport.width));
+      canvas.height = Math.max(1, Math.floor(viewport.height));
+      const ctx = canvas.getContext('2d', { alpha: false });
+      if (!ctx) return null;
+      await page.render({ canvasContext: ctx, viewport } as any).promise;
+      return canvas.toDataURL('image/jpeg', 0.6);
+    } catch {
+      return null;
+    }
+  }
+
   private async renderLayers(page: PDFPageProxy, viewport: any, wrapper: HTMLDivElement): Promise<void> {
     // 1. TextLayer for selection
     let textLayerDiv = wrapper.querySelector('.textLayer') as HTMLDivElement;

@@ -1311,12 +1311,12 @@ function App() {
                 activeTab={drawerTab}
                 onClose={() => setTabDrawer(activeTab.id, 'none')}
                 format={currentFormat}
+                renderer={activeTab.renderer}
                 numPages={numPages}
                 currentPage={currentPage}
                 onPageSelect={handlePageChange}
                 outline={activeTab.outline}
                 metadata={activeTab.metadata || undefined}
-                documentUrl={activeTab.effectiveDocumentUrl || activeTab.url}
                 filePath={activeTab.path}
                 bookmarks={activeTab.bookmarks}
                 onToggleBookmark={(pageNum) => toggleTabBookmark(activeTab.id, pageNum)}

@@ -1,19 +1,20 @@
 import React from 'react';
 import { NavDrawerTab } from './NavigationRail';
 import { DocumentFormat, DocumentOutlineItem, DocumentMetadata } from '../../types/document';
-import * as pdfjsLib from 'pdfjs-dist';
+import { DocumentRenderer } from '../../engine/types';
+import { PDFRenderer } from '../../engine/renderers/PDFRenderer';
 import { invoke } from '@tauri-apps/api/core';
 
 interface NavigationDrawerProps {
   activeTab: NavDrawerTab;
   onClose: () => void;
   format: DocumentFormat;
+  renderer?: DocumentRenderer | null;
   numPages: number;
   currentPage: number;
   onPageSelect: (page: number) => void;
   outline?: DocumentOutlineItem[];
   metadata?: DocumentMetadata;
-  documentUrl?: string;
   filePath?: string;
   bookmarks: number[];
   onToggleBookmark: (page: number) => void;
@@ -24,12 +25,12 @@ export default function NavigationDrawer({
   activeTab,
   onClose,
   format,
+  renderer = null,
   numPages,
   currentPage,
   onPageSelect,
   outline = [],
   metadata,
-  documentUrl,
   filePath,
   bookmarks,
   onToggleBookmark,
@@ -37,60 +38,63 @@ export default function NavigationDrawer({
 }: NavigationDrawerProps) {
   const [thumbnails, setThumbnails] = React.useState<Map<number, string>>(new Map());
   const [outlineFilter, setOutlineFilter] = React.useState('');
-  const pdfRef = React.useRef<any>(null);
-  const observerRef = React.useRef<IntersectionObserver | null>(null);
+  const thumbElementsRef = React.useRef<Map<number, HTMLDivElement>>(new Map());
+  const inFlightThumbsRef = React.useRef<Set<number>>(new Set());
 
-  // Load PDF for thumbnail generation when URL changes
+  // Reset thumbnail cache whenever active renderer changes
   React.useEffect(() => {
-    if (format !== 'pdf' || !documentUrl || numPages === 0) {
-      setThumbnails(new Map());
-      pdfRef.current = null;
+    setThumbnails(new Map());
+    inFlightThumbsRef.current.clear();
+  }, [renderer]);
+
+  // Observe visible thumbnail slots using the active PDFRenderer (avoids duplicate PDF loading)
+  React.useEffect(() => {
+    if (activeTab !== 'pages' || format !== 'pdf' || !(renderer instanceof PDFRenderer) || numPages === 0) {
       return;
     }
-    const loadTask = pdfjsLib.getDocument({
-      url: documentUrl,
-      cMapUrl: '/cmaps/',
-      cMapPacked: true,
-      standardFontDataUrl: '/standard_fonts/',
-      wasmUrl: '/wasm/',
-      iccUrl: '/iccs/',
-    });
-    loadTask.promise.then(pdf => {
-      pdfRef.current = pdf;
-    }).catch(() => {});
-  }, [format, documentUrl, numPages]);
 
-  const generateThumbnail = async (pageNum: number) => {
-    if (!pdfRef.current || thumbnails.has(pageNum)) return;
-    try {
-      const page = await pdfRef.current.getPage(pageNum);
-      const viewport = page.getViewport({ scale: 0.25 });
-      const canvas = document.createElement('canvas');
-      canvas.width = viewport.width;
-      canvas.height = viewport.height;
-      const ctx = canvas.getContext('2d');
-      if (!ctx) return;
-      await page.render({ canvasContext: ctx, viewport } as any).promise;
-      const dataUrl = canvas.toDataURL('image/jpeg', 0.6);
-      setThumbnails(prev => new Map(prev).set(pageNum, dataUrl));
-    } catch {}
-  };
+    let cancelled = false;
+    const pdfRenderer = renderer;
 
-  const observeThumbnail = React.useCallback((el: HTMLDivElement | null, pageNum: number) => {
-    if (!el || !pdfRef.current) return;
-    if (!observerRef.current) {
-      observerRef.current = new IntersectionObserver((entries) => {
-        entries.forEach(entry => {
+    const generateThumbnail = async (pageNum: number) => {
+      if (cancelled || inFlightThumbsRef.current.has(pageNum)) return;
+      inFlightThumbsRef.current.add(pageNum);
+      const dataUrl = await pdfRenderer.renderThumbnail(pageNum, 0.25);
+      if (!cancelled && dataUrl) {
+        setThumbnails((prev) => {
+          if (prev.has(pageNum)) return prev;
+          const next = new Map(prev);
+          next.set(pageNum, dataUrl);
+          return next;
+        });
+      }
+    };
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
           if (entry.isIntersecting) {
             const p = parseInt((entry.target as HTMLElement).dataset.page || '0', 10);
-            if (p > 0) generateThumbnail(p);
+            if (p > 0) {
+              generateThumbnail(p);
+              observer.unobserve(entry.target);
+            }
           }
-        });
-      }, { rootMargin: '200% 0px' });
-    }
-    el.dataset.page = pageNum.toString();
-    observerRef.current.observe(el);
-  }, []);
+        }
+      },
+      { rootMargin: '200% 0px' }
+    );
+
+    thumbElementsRef.current.forEach((el, pageNum) => {
+      el.dataset.page = String(pageNum);
+      observer.observe(el);
+    });
+
+    return () => {
+      cancelled = true;
+      observer.disconnect();
+    };
+  }, [activeTab, format, renderer, numPages]);
 
   if (activeTab === 'none') return null;
 
@@ -176,7 +180,10 @@ export default function NavigationDrawer({
                   className="group relative flex flex-col items-center cursor-pointer transition-transform duration-150 active:scale-[0.98]"
                 >
                   <div
-                    ref={(el) => observeThumbnail(el, pageNum)}
+                    ref={(el) => {
+                      if (el) thumbElementsRef.current.set(pageNum, el);
+                      else thumbElementsRef.current.delete(pageNum);
+                    }}
                     className={`${
                       format === 'pptx' ? 'w-48 h-28' : 'w-36 h-48'
                     } bg-white dark:bg-surface-container rounded shadow-xs group-hover:shadow-md transition-all p-1 flex flex-col justify-between overflow-hidden relative border ${
