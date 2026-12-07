@@ -12,11 +12,11 @@ A high-performance, offline desktop document reader for Windows created by **Gar
 ## 🎯 Key Capabilities
 
 ### 1. Multi-Format Offline Rendering
-Completely self-contained with zero dependencies on Microsoft Office or LibreOffice:
+Supports built-in offline JS rendering with optional Microsoft Office COM / LibreOffice high-fidelity PDF conversion for Word and PowerPoint:
 - **PDF (`.pdf`)**: Continuous virtual scroll rendered via PDF.js Web Worker + OffscreenCanvas, selectable text layer, and clickable hyperlinks.
-- **DOCX (`.docx`, `.doc`)**: Faithful typography, headings outline, word count metrics, and pagination rendered via `docx-preview`.
+- **DOCX (`.docx`, `.doc`)**: High-fidelity PDF conversion via Microsoft Word / LibreOffice when installed, with automatic offline `docx-preview` fallback for typography, headings outline, word count metrics, and pagination.
 - **XLSX (`.xlsx`, `.xls`, `.csv`)**: High-performance HTML5 Canvas virtual grid engine supporting 100k+ rows with frozen column headers (`A..Z`), frozen row headers (`1..N`), formula bar (`fx`), active cell inspector, and multi-sheet tab switcher.
-- **PPTX (`.pptx`, `.ppt`)**: Fast OpenXML zip parser rendering 16:9 responsive slide canvases into the virtual scroll frame and dedicated full-screen Presentation Mode (`F5`) with speaker notes popover.
+- **PPTX (`.pptx`, `.ppt`)**: High-fidelity PDF conversion via Microsoft PowerPoint / LibreOffice when installed, with automatic offline OpenXML fallback rendering 16:9 slide canvases into the virtual scroll frame and dedicated full-screen Presentation Mode (`F5`) with speaker notes popover.
 - **EPUB (`.epub`)**: Self-contained offline electronic publication reader supporting EPUB 2/3 OCF archives, embedded image/stylesheet/font object URL remapping, hierarchical table of contents (`toc.ncx` & `nav.xhtml`), full-text search, and pre-calculated layout with 0 CLS virtual scrolling.
 
 ### 2. Multi-Tab Document Workspace
