@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none">
+  <defs>
+    <linearGradient id="bgGrad" x1="48" y1="32" x2="464" y2="480" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#1E88E5" />
+      <stop offset="55%" stop-color="#0B63CE" />
+      <stop offset="100%" stop-color="#074393" />
+    </linearGradient>
+    <linearGradient id="sheetGrad" x1="136" y1="112" x2="376" y2="404" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" />
+      <stop offset="100%" stop-color="#EFF6FF" />
+    </linearGradient>
+    <linearGradient id="foldGrad" x1="296" y1="112" x2="376" y2="192" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#BAE6FD" />
+      <stop offset="100%" stop-color="#7DD3FC" />
+    </linearGradient>
+    <linearGradient id="ribbonGrad" x1="176" y1="112" x2="216" y2="196" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#38BDF8" />
+      <stop offset="100%" stop-color="#0284C7" />
+    </linearGradient>
+  </defs>
+
+  <!-- Outer Fluent Squircle -->
+  <rect x="24" y="24" width="464" height="464" rx="108" fill="url(#bgGrad)" />
+  <rect x="27" y="27" width="458" height="458" rx="105" stroke="#93C5FD" stroke-opacity="0.35" stroke-width="6" />
+
+  <!-- Subtle Stacked Back Page -->
+  <rect x="162" y="96" width="218" height="284" rx="28" fill="#BAE6FD" fill-opacity="0.22" />
+
+  <!-- Primary Document Sheet with Folded Top-Right Corner -->
+  <path
+    d="M136 140C136 124.536 148.536 112 164 112H296L376 192V376C376 391.464 363.464 404 348 404H164C148.536 404 136 391.464 136 376V140Z"
+    fill="url(#sheetGrad)"
+  />
+
+  <!-- Bookmark Ribbon -->
+  <path
+    d="M174 112H214V192L194 176L174 192V112Z"
+    fill="url(#ribbonGrad)"
+  />
+
+  <!-- Folded Dog-Ear Corner -->
+  <path
+    d="M296 112L376 192H316C304.954 192 296 183.046 296 172V112Z"
+    fill="url(#foldGrad)"
+  />
+
+  <!-- Crisp Document Content Lines -->
+  <rect x="174" y="232" width="114" height="20" rx="10" fill="#0B63CE" />
+  <rect x="174" y="274" width="164" height="18" rx="9" fill="#94A3B8" fill-opacity="0.65" />
+  <rect x="174" y="314" width="132" height="18" rx="9" fill="#94A3B8" fill-opacity="0.45" />
+</svg>

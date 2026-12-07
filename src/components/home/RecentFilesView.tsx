@@ -1,5 +1,6 @@
 import { RecentFileItem } from '../../types/document';
 import FormatIcon from '../common/FormatIcon';
+import AppLogo from '../common/AppLogo';
 import { formatBytes } from '../../utils/recentFiles';
 
 interface RecentFilesViewProps {
@@ -34,14 +35,8 @@ export default function RecentFilesView({
       <div className="max-w-2xl w-full flex flex-col gap-6 items-center my-auto py-4">
         {/* Header & Logo */}
         <div className="text-center space-y-2">
-          <div className="w-16 h-16 rounded-2xl bg-primary-container text-on-primary-container mx-auto flex items-center justify-center shadow-lg shadow-primary/20">
-            <svg className="w-8 h-8 text-on-primary-container" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
-              <polyline points="14 2 14 8 20 8" />
-              <line x1="16" y1="13" x2="8" y2="13" />
-              <line x1="16" y1="17" x2="8" y2="17" />
-              <polyline points="10 9 9 9 8 9" />
-            </svg>
+          <div className="mx-auto flex items-center justify-center drop-shadow-lg">
+            <AppLogo size={64} />
           </div>
           <h1 className="text-2xl font-bold text-on-surface tracking-tight">
             Document Viewer

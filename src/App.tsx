@@ -125,7 +125,7 @@ function App() {
   const isDual = activeTab?.isDual ?? false;
   const drawerTab = activeTab?.drawerTab ?? 'pages';
 
-  // Apply Dark Mode class & Dynamic Window Icon
+  // Apply Dark Mode class
   useEffect(() => {
     if (darkMode) {
       document.documentElement.classList.add('dark');
@@ -133,19 +133,21 @@ function App() {
       document.documentElement.classList.remove('dark');
     }
     localStorage.setItem('darkMode', String(darkMode));
+  }, [darkMode]);
 
-    const updateIcon = async () => {
+  // Apply unified application window icon once on mount
+  useEffect(() => {
+    const applyIcon = async () => {
       try {
-        const iconPath = darkMode ? '/document reader (dark).png' : '/document reader (light).png';
-        const response = await fetch(iconPath);
+        const response = await fetch('/logo.png');
         const buffer = await response.arrayBuffer();
         await appWindow.setIcon(new Uint8Array(buffer));
       } catch (e) {
         console.warn('Failed to set window icon:', e);
       }
     };
-    updateIcon();
-  }, [darkMode]);
+    applyIcon();
+  }, []);
 
   // Window Maximized State tracking
   useEffect(() => {
