@@ -2,6 +2,7 @@ import JSZip from 'jszip';
 import { DocumentRenderer, DocumentPageSize, PageRenderOptions, SearchOptions, SearchResult } from '../types';
 import { DocumentOutlineItem, DocumentMetadata } from '../../types/document';
 import { getPageDomTransform } from '../domTransform';
+import { sanitizeDomSubtree } from '../../utils/htmlSanitizer';
 
 const EPUB_CONTENT_STYLES = `
   .epub-page-content {
@@ -444,9 +445,10 @@ export class EPUBRenderer implements DocumentRenderer {
       return match;
     });
 
-    // 5. DOM parser pass to remap DOM elements and collect head styles
+    // 5. DOM parser pass to remap DOM elements, sanitize unsafe markup, and collect head styles
     const parser = new DOMParser();
     const doc = parser.parseFromString(rewritten, 'text/html');
+    sanitizeDomSubtree(doc);
 
     const mediaElements = Array.from(doc.querySelectorAll('img, image, source, video, audio'));
     for (const el of mediaElements) {

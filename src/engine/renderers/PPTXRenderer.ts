@@ -2,6 +2,7 @@ import JSZip from 'jszip';
 import { DocumentRenderer, DocumentPageSize, PageRenderOptions, SearchOptions, SearchResult } from '../types';
 import { DocumentOutlineItem, DocumentMetadata } from '../../types/document';
 import { getPageDomTransform } from '../domTransform';
+import { escapeHtml, sanitizeHexColor } from '../../utils/htmlSanitizer';
 
 export interface SlideData {
   index: number;
@@ -83,7 +84,7 @@ export class PPTXRenderer implements DocumentRenderer {
       let bgFill = '#FFFFFF';
       const srgbClr = slideDoc.querySelector('p\\:bg srgbClr, bg srgbClr');
       if (srgbClr) {
-        bgFill = `#${srgbClr.getAttribute('val')}`;
+        bgFill = sanitizeHexColor(`#${srgbClr.getAttribute('val') || ''}`, '#FFFFFF');
       }
 
       // Read speaker notes if available
@@ -122,32 +123,34 @@ export class PPTXRenderer implements DocumentRenderer {
   }
 
   private buildSlideHtml(slideNum: number, title: string, texts: string[], bgFill: string): string {
-    const isDarkBg = bgFill.startsWith('#0') || bgFill.startsWith('#1') || bgFill.startsWith('#2');
+    const safeBg = sanitizeHexColor(bgFill, '#FFFFFF');
+    const safeTitle = escapeHtml(title);
+    const isDarkBg = safeBg.startsWith('#0') || safeBg.startsWith('#1') || safeBg.startsWith('#2');
     const textColor = isDarkBg ? '#FFFFFF' : '#1E293B';
     const subColor = isDarkBg ? '#94A3B8' : '#475569';
 
     const bullets = texts.slice(1).map(line => `
       <div style="display: flex; align-items: flex-start; gap: 8px; margin-bottom: 8px;">
         <span style="color: #0078D4; font-size: 14px; line-height: 1.4;">•</span>
-        <span style="font-size: 14px; line-height: 1.4; color: ${subColor};">${line}</span>
+        <span style="font-size: 14px; line-height: 1.4; color: ${subColor};">${escapeHtml(line)}</span>
       </div>
     `).join('');
 
     return `
-      <div style="width: 100%; height: 100%; padding: 36px 48px; box-sizing: border-box; background-color: ${bgFill}; color: ${textColor}; display: flex; flex-direction: column; justify-content: space-between; overflow: hidden; position: relative;">
+      <div style="width: 100%; height: 100%; padding: 36px 48px; box-sizing: border-box; background-color: ${safeBg}; color: ${textColor}; display: flex; flex-direction: column; justify-content: space-between; overflow: hidden; position: relative;">
         <!-- Top Slide Header -->
         <div>
           <div style="font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.1em; color: #0078D4; margin-bottom: 6px;">
             KEYNOTE // SLIDE ${slideNum}
           </div>
           <h2 style="font-size: 26px; font-weight: 700; line-height: 1.25; margin: 0 0 16px 0; color: ${textColor};">
-            ${title}
+            ${safeTitle}
           </h2>
         </div>
 
         <!-- Slide Body Items -->
         <div style="flex: 1; display: flex; flex-direction: column; justify-content: center; max-height: 300px; overflow: hidden;">
-          ${bullets || `<p style="font-size: 15px; color: ${subColor};">${title}</p>`}
+          ${bullets || `<p style="font-size: 15px; color: ${subColor};">${safeTitle}</p>`}
         </div>
 
         <!-- Slide Footer Indicator -->

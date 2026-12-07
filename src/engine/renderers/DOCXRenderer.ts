@@ -2,6 +2,7 @@ import * as docx from 'docx-preview';
 import { DocumentRenderer, DocumentPageSize, PageRenderOptions, SearchOptions, SearchResult } from '../types';
 import { DocumentOutlineItem, DocumentMetadata } from '../../types/document';
 import { getPageDomTransform } from '../domTransform';
+import { sanitizeDomSubtree } from '../../utils/htmlSanitizer';
 
 let nextDocxInstanceSeq = 1;
 
@@ -71,6 +72,9 @@ export class DOCXRenderer implements DocumentRenderer {
         max-width: 100% !important;
       }
     `;
+
+    // Strip any unsafe scripts, event handlers, or active URI schemes from rendered HTML
+    sanitizeDomSubtree(this.offscreenContainer);
 
     // Extract pages from docx-wrapper
     const wrapperSel = `.${this.instanceClass}-wrapper`;
