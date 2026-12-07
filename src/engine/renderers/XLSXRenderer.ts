@@ -1,5 +1,5 @@
 import * as XLSX from 'xlsx';
-import { DocumentRenderer, DocumentPageSize, SearchResult } from '../types';
+import { DocumentRenderer, DocumentPageSize, SearchOptions, SearchResult } from '../types';
 import { DocumentOutlineItem, DocumentMetadata } from '../../types/document';
 
 export interface XlsxCellData {
@@ -118,18 +118,20 @@ export class XLSXRenderer implements DocumentRenderer {
 
   cancelRender(): void {}
 
-  async search(query: string): Promise<SearchResult[]> {
+  async search(query: string, options?: SearchOptions): Promise<SearchResult[]> {
     if (!query.trim() || !this.workbook) return [];
     const results: SearchResult[] = [];
-    const lowerQuery = query.toLowerCase();
+    const matchCase = Boolean(options?.matchCase);
+    const needle = matchCase ? query : query.toLowerCase();
 
     this.sheetNames.forEach((sheetName, sheetIdx) => {
       const sheet = this.sheets.get(sheetName);
       if (!sheet) return;
 
       sheet.data.forEach((cell) => {
-        const str = String(cell.value ?? '').toLowerCase();
-        if (str.includes(lowerQuery)) {
+        const raw = String(cell.value ?? '');
+        const str = matchCase ? raw : raw.toLowerCase();
+        if (str.includes(needle)) {
           const colLetter = XLSX.utils.encode_col(cell.col);
           results.push({
             pageIndex: sheetIdx,

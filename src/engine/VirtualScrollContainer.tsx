@@ -14,6 +14,7 @@ interface VirtualScrollContainerProps {
   onPageChange: (page: number) => void;
   darkMode: boolean;
   searchQuery?: string;
+  matchCase?: boolean;
   activeMatchPageIndex?: number;
   activeMatchIndex?: number;
   initialScrollTop?: number;
@@ -43,6 +44,7 @@ export default function VirtualScrollContainer({
   onPageChange,
   darkMode: _darkMode,
   searchQuery = '',
+  matchCase = false,
   activeMatchPageIndex,
   activeMatchIndex = 0,
   initialScrollTop = 0,
@@ -431,9 +433,9 @@ export default function VirtualScrollContainer({
   useEffect(() => {
     wrapperRefs.current.forEach((wrapper, pageIdx) => {
       const isActivePage = pageIdx === activeMatchPageIndex;
-      applySearchHighlights(wrapper, searchQuery, isActivePage, activeMatchIndex);
+      applySearchHighlights(wrapper, searchQuery, isActivePage, activeMatchIndex, matchCase);
     });
-  }, [searchQuery, activeMatchPageIndex, activeMatchIndex, visibleRows]);
+  }, [searchQuery, matchCase, activeMatchPageIndex, activeMatchIndex, visibleRows]);
 
   if (!renderer || rows.length === 0) {
     return null;

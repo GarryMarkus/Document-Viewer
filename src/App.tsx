@@ -671,7 +671,7 @@ function App() {
 
     const timer = setTimeout(async () => {
       try {
-        const results = await renderer.search(searchQuery.trim());
+        const results = await renderer.search(searchQuery.trim(), { matchCase });
         if (!isCancelled) {
           setSearchResults(results);
           setActiveSearchIndex(0);
@@ -693,7 +693,7 @@ function App() {
       isCancelled = true;
       clearTimeout(timer);
     };
-  }, [activeTab?.renderer, searchQuery]);
+  }, [activeTab?.renderer, searchQuery, matchCase]);
 
   const handleNextSearch = useCallback(() => {
     if (searchResults.length === 0) return;
@@ -1386,6 +1386,7 @@ function App() {
                             scale={tab.scale}
                             onScaleChange={(s) => setTabScale(tab.id, s)}
                             searchQuery={isSearchOpen && isTabActive ? searchQuery : ''}
+                            matchCase={matchCase}
                             activeMatchCell={
                               searchResults[activeSearchIndex]
                                 ? {
@@ -1426,6 +1427,7 @@ function App() {
                             isVisible={isTabActive}
                             dimPages={dimPages}
                             searchQuery={isSearchOpen && isTabActive ? searchQuery : ''}
+                            matchCase={matchCase}
                             activeMatchPageIndex={searchResults[activeSearchIndex]?.pageIndex}
                             activeMatchIndex={searchResults[activeSearchIndex]?.matchIndex}
                           />

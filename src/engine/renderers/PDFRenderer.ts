@@ -2,7 +2,7 @@ import * as pdfjsLib from 'pdfjs-dist';
 import { AnnotationLayer, TextLayer } from 'pdfjs-dist';
 import type { PDFDocumentProxy, PDFPageProxy } from 'pdfjs-dist';
 import 'pdfjs-dist/web/pdf_viewer.css';
-import { DocumentRenderer, DocumentPageSize, PageRenderOptions, SearchResult } from '../types';
+import { DocumentRenderer, DocumentPageSize, PageRenderOptions, SearchOptions, SearchResult } from '../types';
 import { DocumentOutlineItem, DocumentMetadata } from '../../types/document';
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = new URL(
@@ -249,10 +249,11 @@ export class PDFRenderer implements DocumentRenderer {
     } catch {}
   }
 
-  async search(query: string): Promise<SearchResult[]> {
+  async search(query: string, options?: SearchOptions): Promise<SearchResult[]> {
     if (!this.pdfDoc || !query.trim()) return [];
     const results: SearchResult[] = [];
-    const lowerQuery = query.toLowerCase();
+    const matchCase = Boolean(options?.matchCase);
+    const needle = matchCase ? query : query.toLowerCase();
 
     for (let i = 1; i <= this.pdfDoc.numPages; i++) {
       try {
@@ -261,16 +262,17 @@ export class PDFRenderer implements DocumentRenderer {
         const fullText = textContent.items
           .map((item: any) => item.str || '')
           .join(' ');
+        const haystack = matchCase ? fullText : fullText.toLowerCase();
 
         let pos = 0;
         let matchIdx = 0;
-        while ((pos = fullText.toLowerCase().indexOf(lowerQuery, pos)) !== -1) {
+        while ((pos = haystack.indexOf(needle, pos)) !== -1) {
           results.push({
             pageIndex: i - 1,
             matchIndex: matchIdx++,
             text: fullText.substring(Math.max(0, pos - 20), Math.min(fullText.length, pos + query.length + 20)),
           });
-          pos += lowerQuery.length;
+          pos += needle.length;
         }
       } catch {}
     }

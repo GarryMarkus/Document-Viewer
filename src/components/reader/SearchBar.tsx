@@ -44,6 +44,9 @@ export default function SearchBar({
     if (e.key === 'Escape') {
       e.preventDefault();
       onClose();
+    } else if (e.altKey && e.key.toLowerCase() === 'c') {
+      e.preventDefault();
+      onToggleMatchCase();
     } else if (e.key === 'Enter') {
       e.preventDefault();
       if (e.shiftKey) {

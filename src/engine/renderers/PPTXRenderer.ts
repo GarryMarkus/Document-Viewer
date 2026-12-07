@@ -1,5 +1,5 @@
 import JSZip from 'jszip';
-import { DocumentRenderer, DocumentPageSize, PageRenderOptions, SearchResult } from '../types';
+import { DocumentRenderer, DocumentPageSize, PageRenderOptions, SearchOptions, SearchResult } from '../types';
 import { DocumentOutlineItem, DocumentMetadata } from '../../types/document';
 
 export interface SlideData {
@@ -199,14 +199,16 @@ export class PPTXRenderer implements DocumentRenderer {
 
   cancelRender(): void {}
 
-  async search(query: string): Promise<SearchResult[]> {
+  async search(query: string, options?: SearchOptions): Promise<SearchResult[]> {
     if (!query.trim() || this.slides.length === 0) return [];
     const results: SearchResult[] = [];
-    const lowerQuery = query.toLowerCase();
+    const matchCase = Boolean(options?.matchCase);
+    const needle = matchCase ? query : query.toLowerCase();
 
     this.slides.forEach((slide) => {
       const combined = [slide.title, ...slide.texts].join(' ');
-      if (combined.toLowerCase().includes(lowerQuery)) {
+      const haystack = matchCase ? combined : combined.toLowerCase();
+      if (haystack.includes(needle)) {
         results.push({
           pageIndex: slide.index,
           matchIndex: 0,

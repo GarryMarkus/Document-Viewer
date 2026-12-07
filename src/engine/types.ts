@@ -12,6 +12,10 @@ export interface PageRenderOptions {
   isPreview?: boolean;
 }
 
+export interface SearchOptions {
+  matchCase?: boolean;
+}
+
 export interface SearchResult {
   pageIndex: number;
   matchIndex: number;
@@ -31,7 +35,7 @@ export interface DocumentRenderer {
     wrapper?: HTMLDivElement
   ): Promise<void>;
   cancelRender?(pageIndex: number): void;
-  search(query: string): Promise<SearchResult[]>;
+  search(query: string, options?: SearchOptions): Promise<SearchResult[]>;
   getOutline(): Promise<DocumentOutlineItem[]>;
   destroy(): void;
   format: DocumentFormat;

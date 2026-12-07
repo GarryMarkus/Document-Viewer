@@ -1,5 +1,5 @@
 import * as docx from 'docx-preview';
-import { DocumentRenderer, DocumentPageSize, PageRenderOptions, SearchResult } from '../types';
+import { DocumentRenderer, DocumentPageSize, PageRenderOptions, SearchOptions, SearchResult } from '../types';
 import { DocumentOutlineItem, DocumentMetadata } from '../../types/document';
 
 export class DOCXRenderer implements DocumentRenderer {
@@ -191,17 +191,18 @@ export class DOCXRenderer implements DocumentRenderer {
     // DOM cloning is synchronous and lightweight
   }
 
-  async search(query: string): Promise<SearchResult[]> {
+  async search(query: string, options?: SearchOptions): Promise<SearchResult[]> {
     if (!query.trim() || !this.fullText) return [];
     const results: SearchResult[] = [];
-    const lowerQuery = query.toLowerCase();
-    const lowerText = this.fullText.toLowerCase();
+    const matchCase = Boolean(options?.matchCase);
+    const needle = matchCase ? query : query.toLowerCase();
+    const haystack = matchCase ? this.fullText : this.fullText.toLowerCase();
 
     let pos = 0;
     let matchIdx = 0;
-    while ((pos = lowerText.indexOf(lowerQuery, pos)) !== -1) {
+    while ((pos = haystack.indexOf(needle, pos)) !== -1) {
       // Estimate page by character position ratio
-      const charRatio = pos / Math.max(lowerText.length, 1);
+      const charRatio = pos / Math.max(haystack.length, 1);
       const estPage = Math.min(Math.floor(charRatio * this.pageElements.length), this.pageElements.length - 1);
 
       results.push({
@@ -209,7 +210,7 @@ export class DOCXRenderer implements DocumentRenderer {
         matchIndex: matchIdx++,
         text: this.fullText.substring(Math.max(0, pos - 20), Math.min(this.fullText.length, pos + query.length + 20)),
       });
-      pos += lowerQuery.length;
+      pos += needle.length;
     }
     return results;
   }

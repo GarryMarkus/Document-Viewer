@@ -9,7 +9,8 @@ export function applySearchHighlights(
   root: HTMLElement,
   query: string,
   isActivePage: boolean,
-  activeMatchOnPage: number = 0
+  activeMatchOnPage: number = 0,
+  matchCase: boolean = false
 ): number {
   // 1. Remove previous highlights
   const marks = root.querySelectorAll('.search-highlight, .search-highlight-active');
@@ -28,20 +29,24 @@ export function applySearchHighlights(
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
   const textNodes: Text[] = [];
   let node: Node | null;
-  const lowerQuery = cleanQuery.toLowerCase();
+  const needle = matchCase ? cleanQuery : cleanQuery.toLowerCase();
 
   while ((node = walker.nextNode())) {
-    if (node.nodeValue && node.nodeValue.toLowerCase().includes(lowerQuery)) {
-      textNodes.push(node as Text);
+    if (node.nodeValue) {
+      const hay = matchCase ? node.nodeValue : node.nodeValue.toLowerCase();
+      if (hay.includes(needle)) {
+        textNodes.push(node as Text);
+      }
     }
   }
 
   let matchCounter = 0;
+  const flags = matchCase ? 'g' : 'gi';
 
   // 3. Replace matching substrings with highlighted spans
   for (const textNode of textNodes) {
     const text = textNode.nodeValue || '';
-    const regex = new RegExp(escapeRegExp(cleanQuery), 'gi');
+    const regex = new RegExp(escapeRegExp(cleanQuery), flags);
     let match: RegExpExecArray | null;
     const fragments: (string | HTMLElement)[] = [];
     let lastIdx = 0;

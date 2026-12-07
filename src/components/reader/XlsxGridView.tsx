@@ -8,6 +8,7 @@ interface XlsxGridViewProps {
   scale: number;
   onScaleChange?: (scale: number) => void;
   searchQuery?: string;
+  matchCase?: boolean;
   activeMatchCell?: { sheetIndex: number; r: number; c: number };
 }
 
@@ -17,6 +18,7 @@ export default function XlsxGridView({
   scale,
   onScaleChange,
   searchQuery = '',
+  matchCase = false,
   activeMatchCell,
 }: XlsxGridViewProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -266,8 +268,10 @@ export default function XlsxGridView({
         // Search Match Highlight
         const cell = sheet.data.get(`${r},${c}`);
         if (cell && searchQuery.trim()) {
-          const cellStr = String(cell.value ?? '').toLowerCase();
-          if (cellStr.includes(searchQuery.toLowerCase())) {
+          const rawCellStr = String(cell.value ?? '');
+          const cellStr = matchCase ? rawCellStr : rawCellStr.toLowerCase();
+          const needle = matchCase ? searchQuery : searchQuery.toLowerCase();
+          if (cellStr.includes(needle)) {
             const currentSheetIdx = renderer.sheetNames.indexOf(activeSheetName);
             const isActiveCell = activeMatchCell && activeMatchCell.r === r && activeMatchCell.c === c && activeMatchCell.sheetIndex === currentSheetIdx;
             if (isActiveCell) {

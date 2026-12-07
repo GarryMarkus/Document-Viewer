@@ -1,5 +1,5 @@
 import JSZip from 'jszip';
-import { DocumentRenderer, DocumentPageSize, PageRenderOptions, SearchResult } from '../types';
+import { DocumentRenderer, DocumentPageSize, PageRenderOptions, SearchOptions, SearchResult } from '../types';
 import { DocumentOutlineItem, DocumentMetadata } from '../../types/document';
 
 interface SpineChapter {
@@ -690,20 +690,22 @@ export class EPUBRenderer implements DocumentRenderer {
     // Synchronous DOM mounting
   }
 
-  async search(query: string): Promise<SearchResult[]> {
-    const trimmed = query.trim().toLowerCase();
+  async search(query: string, options?: SearchOptions): Promise<SearchResult[]> {
+    const trimmed = query.trim();
     if (!trimmed || this.chapters.length === 0) return [];
 
+    const matchCase = Boolean(options?.matchCase);
+    const needle = matchCase ? trimmed : trimmed.toLowerCase();
     const results: SearchResult[] = [];
 
     this.chapters.forEach((chapter) => {
-      const text = chapter.plainText.toLowerCase();
+      const text = matchCase ? chapter.plainText : chapter.plainText.toLowerCase();
       let pos = 0;
       let matchIdx = 0;
 
-      while ((pos = text.indexOf(trimmed, pos)) !== -1) {
+      while ((pos = text.indexOf(needle, pos)) !== -1) {
         const start = Math.max(0, pos - 40);
-        const end = Math.min(text.length, pos + trimmed.length + 40);
+        const end = Math.min(text.length, pos + needle.length + 40);
         const snippet = chapter.plainText.substring(start, end).replace(/\s+/g, ' ').trim();
 
         results.push({
@@ -712,7 +714,7 @@ export class EPUBRenderer implements DocumentRenderer {
           text: `...${snippet}...`,
         });
 
-        pos += trimmed.length;
+        pos += needle.length;
         if (matchIdx >= 50) break; // Cap per-chapter matches
       }
     });
