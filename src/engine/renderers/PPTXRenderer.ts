@@ -1,6 +1,7 @@
 import JSZip from 'jszip';
 import { DocumentRenderer, DocumentPageSize, PageRenderOptions, SearchOptions, SearchResult } from '../types';
 import { DocumentOutlineItem, DocumentMetadata } from '../../types/document';
+import { getPageDomTransform } from '../domTransform';
 
 export interface SlideData {
   index: number;
@@ -194,7 +195,12 @@ export class PPTXRenderer implements DocumentRenderer {
     slideContainer.innerHTML = slide.htmlSnippet;
     slideContainer.style.width = `${this.slideSize.width}px`;
     slideContainer.style.height = `${this.slideSize.height}px`;
-    slideContainer.style.transform = `scale(${options.scale})`;
+    slideContainer.style.transform = getPageDomTransform(
+      this.slideSize.width,
+      this.slideSize.height,
+      options.scale,
+      options.rotation
+    );
   }
 
   cancelRender(): void {}

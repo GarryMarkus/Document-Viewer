@@ -1,6 +1,9 @@
 import * as docx from 'docx-preview';
 import { DocumentRenderer, DocumentPageSize, PageRenderOptions, SearchOptions, SearchResult } from '../types';
 import { DocumentOutlineItem, DocumentMetadata } from '../../types/document';
+import { getPageDomTransform } from '../domTransform';
+
+let nextDocxInstanceSeq = 1;
 
 export class DOCXRenderer implements DocumentRenderer {
   public format = 'docx' as const;
@@ -11,6 +14,7 @@ export class DOCXRenderer implements DocumentRenderer {
   private fullText = '';
   private wordCount = 0;
   private isDestroyed = false;
+  private instanceClass = `docx-inst-${nextDocxInstanceSeq++}`;
 
   async open(fileData: ArrayBuffer | Uint8Array, fileName: string): Promise<DocumentMetadata> {
     this.destroy();
@@ -25,9 +29,12 @@ export class DOCXRenderer implements DocumentRenderer {
     this.offscreenContainer.style.visibility = 'hidden';
     document.body.appendChild(this.offscreenContainer);
 
-    const buffer = fileData instanceof Uint8Array ? fileData.buffer : fileData;
+    const buffer = fileData instanceof Uint8Array
+      ? fileData.buffer.slice(fileData.byteOffset, fileData.byteOffset + fileData.byteLength)
+      : fileData;
 
     await docx.renderAsync(buffer, this.offscreenContainer, undefined, {
+      className: this.instanceClass,
       inWrapper: true,
       ignoreWidth: false,
       ignoreHeight: false,
@@ -45,35 +52,37 @@ export class DOCXRenderer implements DocumentRenderer {
       throw new Error('DOCXRenderer was destroyed during parsing');
     }
 
-    // Preserve docx-preview styling in head
+    // Preserve docx-preview styling scoped to this renderer instance
     const styleTags = Array.from(this.offscreenContainer.querySelectorAll('style'));
-    let docxStyleEl = document.getElementById('docx-injected-styles') as HTMLStyleElement;
+    const styleId = `docx-injected-styles-${this.instanceClass}`;
+    let docxStyleEl = document.getElementById(styleId) as HTMLStyleElement;
     if (!docxStyleEl) {
       docxStyleEl = document.createElement('style');
-      docxStyleEl.id = 'docx-injected-styles';
+      docxStyleEl.id = styleId;
       document.head.appendChild(docxStyleEl);
     }
     docxStyleEl.textContent = styleTags.map(s => s.innerHTML).join('\n') + `
-      .docx-page-content {
+      .${this.instanceClass}-page-content {
         box-sizing: border-box !important;
         background: #FFFFFF !important;
         color: #000000 !important;
       }
-      .docx-page-content table {
+      .${this.instanceClass}-page-content table {
         max-width: 100% !important;
       }
     `;
 
     // Extract pages from docx-wrapper
+    const wrapperSel = `.${this.instanceClass}-wrapper`;
     const sections = Array.from(
-      this.offscreenContainer.querySelectorAll<HTMLElement>('.docx-wrapper > section.docx, .docx-wrapper > article')
+      this.offscreenContainer.querySelectorAll<HTMLElement>(`${wrapperSel} > section.${this.instanceClass}, ${wrapperSel} > article`)
     );
 
     if (sections.length > 0) {
       this.pageElements = sections;
     } else {
       // Fallback: wrap all content in single page
-      const wrapper = this.offscreenContainer.querySelector<HTMLElement>('.docx-wrapper') || this.offscreenContainer;
+      const wrapper = this.offscreenContainer.querySelector<HTMLElement>(wrapperSel) || this.offscreenContainer;
       this.pageElements = [wrapper];
     }
 
@@ -152,7 +161,7 @@ export class DOCXRenderer implements DocumentRenderer {
     if (!targetElement) return;
 
     const size = this.getPageSize(pageIndex);
-    const { scale } = options;
+    const { scale, rotation } = options;
 
     // Hide canvas in DOCX mode (DOM delivers perfect typographic fidelity)
     canvas.style.display = 'none';
@@ -161,7 +170,7 @@ export class DOCXRenderer implements DocumentRenderer {
     let docxContainer = wrapper.querySelector<HTMLDivElement>('.docx-page-content');
     if (!docxContainer) {
       docxContainer = document.createElement('div');
-      docxContainer.className = 'docx-page-content selectable-content';
+      docxContainer.className = `docx-page-content ${this.instanceClass}-page-content selectable-content`;
       docxContainer.style.position = 'absolute';
       docxContainer.style.left = '0';
       docxContainer.style.top = '0';
@@ -172,14 +181,14 @@ export class DOCXRenderer implements DocumentRenderer {
     }
 
     docxContainer.innerHTML = targetElement.innerHTML;
-    docxContainer.className = `docx-page-content selectable-content ${targetElement.className}`;
+    docxContainer.className = `docx-page-content ${this.instanceClass}-page-content selectable-content ${targetElement.className}`;
     docxContainer.style.cssText = targetElement.style.cssText;
     docxContainer.style.position = 'absolute';
     docxContainer.style.left = '0';
     docxContainer.style.top = '0';
     docxContainer.style.width = `${size.width}px`;
     docxContainer.style.minHeight = `${size.height}px`;
-    docxContainer.style.transform = `scale(${scale})`;
+    docxContainer.style.transform = getPageDomTransform(size.width, size.height, scale, rotation);
     docxContainer.style.transformOrigin = 'top left';
     docxContainer.style.boxSizing = 'border-box';
     docxContainer.style.overflow = 'hidden';
@@ -224,7 +233,7 @@ export class DOCXRenderer implements DocumentRenderer {
     if (this.offscreenContainer && this.offscreenContainer.parentNode) {
       this.offscreenContainer.parentNode.removeChild(this.offscreenContainer);
     }
-    const injected = document.getElementById('docx-injected-styles');
+    const injected = document.getElementById(`docx-injected-styles-${this.instanceClass}`);
     if (injected && injected.parentNode) {
       injected.parentNode.removeChild(injected);
     }
