@@ -1,6 +1,6 @@
 # Docs Reader — System Architecture & Technical Specifications
 
-**Version**: 4.0.0  
+**Version**: 4.1.0  
 **Target Platform**: Windows 10 / 11 (x64)  
 **Author**: GarryMarkus  
 **Repository**: [Document-Viewer](https://github.com/GarryMarkus/Document-Viewer.git)
