@@ -137,6 +137,9 @@ pub fn remove_window_from_registry(app: &AppHandle, label: &str) {
     }
     if let Ok(mut order) = registry.order.lock() {
         order.retain(|l| l != label);
+    }
+    if let Ok(mut tb) = registry.temp_bytes.lock() {
+        tb.remove(label);
     };
 }
 
