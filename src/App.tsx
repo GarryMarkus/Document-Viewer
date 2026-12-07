@@ -194,7 +194,7 @@ function App() {
     let displayUrl = tab.url;
     let cachedPdfPath = tab.cachedPdfPath;
 
-    if (['docx', 'xlsx', 'pptx'].includes(tab.format)) {
+    if (['docx', 'pptx'].includes(tab.format)) {
       if (tab.convertedBytes && tab.cachedPdfPath) {
         finalBytes = tab.convertedBytes;
         renderFormat = 'pdf';
@@ -1282,6 +1282,7 @@ function App() {
               onOpenFileClick={() => fileInputRef.current?.click()}
               onPrint={() => window.print()}
               wordCount={activeTab.metadata?.wordCount}
+              sheetCount={currentFormat === 'xlsx' ? numPages : undefined}
               onStartPresentation={() => setIsPresentationMode(true)}
               dimPages={dimPages}
               onToggleDimPages={toggleDimPages}
@@ -1384,6 +1385,8 @@ function App() {
                             renderer={tab.renderer}
                             darkMode={darkMode}
                             scale={tab.scale}
+                            activeSheetIndex={tab.currentPage - 1}
+                            onSheetChange={(idx) => setTabCurrentPage(tab.id, idx + 1)}
                             onScaleChange={(s) => setTabScale(tab.id, s)}
                             searchQuery={isSearchOpen && isTabActive ? searchQuery : ''}
                             matchCase={matchCase}

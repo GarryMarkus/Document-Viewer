@@ -6,6 +6,8 @@ interface XlsxGridViewProps {
   renderer: XLSXRenderer;
   darkMode: boolean;
   scale: number;
+  activeSheetIndex?: number;
+  onSheetChange?: (sheetIndex: number) => void;
   onScaleChange?: (scale: number) => void;
   searchQuery?: string;
   matchCase?: boolean;
@@ -16,6 +18,8 @@ export default function XlsxGridView({
   renderer,
   darkMode,
   scale,
+  activeSheetIndex,
+  onSheetChange,
   onScaleChange,
   searchQuery = '',
   matchCase = false,
@@ -27,6 +31,16 @@ export default function XlsxGridView({
   const [activeSheetName, setActiveSheetName] = useState(renderer.activeSheetName);
   const [selectedCell, setSelectedCell] = useState<{ r: number; c: number }>({ r: 0, c: 0 });
   const [selectedCellText, setSelectedCellText] = useState('');
+
+  // Sync active sheet when navigation changes externally (e.g., Outline/CommandRibbon)
+  useEffect(() => {
+    if (activeSheetIndex === undefined) return;
+    const targetName = renderer.sheetNames[activeSheetIndex];
+    if (targetName && targetName !== activeSheetName) {
+      renderer.setActiveSheet(targetName);
+      setActiveSheetName(targetName);
+    }
+  }, [activeSheetIndex, renderer, activeSheetName]);
 
   // Column width overrides
   const [colWidths, setColWidths] = useState<number[]>([]);
@@ -482,6 +496,8 @@ export default function XlsxGridView({
               onClick={() => {
                 renderer.setActiveSheet(name);
                 setActiveSheetName(name);
+                const idx = renderer.sheetNames.indexOf(name);
+                if (idx >= 0) onSheetChange?.(idx);
               }}
               className={`h-6 px-3 rounded-md text-xs font-medium transition-colors flex items-center gap-1.5 shrink-0 ${
                 isActive
